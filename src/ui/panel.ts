@@ -2,7 +2,7 @@
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, W_LABEL, f1, fmt, josa } from '../core/ko.ts';
 import { pairVal, rate, sideRecs } from '../core/score.ts';
-import type { Eval, HeroId, WeightKey } from '../types.ts';
+import type { Eval, HeroId, MapStat, WeightKey } from '../types.ts';
 import { $, esc, lastName, names, nm, tierB } from './dom.ts';
 
 const OWC = 'https://scarf005.github.io/owc/';
@@ -48,10 +48,12 @@ function planHTML(f: Eval): string {
   if (friends.length) li.push(`<b>함께 움직일 아군</b> ${names(friends)}. 시너지 평가가 좋아 같이 들어가거나 서로 받쳐 주기 좋습니다.`);
   if (sour.length) li.push(`<b>호흡 주의</b> ${names(sour)}${josa(lastName(sour), '과', '와')}는 시너지 평가가 나쁩니다. 동선을 따로 가져가는 편이 낫습니다.`);
   if (m) {
-    const st = det.st!;
+    const st = det.st;
     const rec = det.rec;
     li.push(
-      `<b>${esc(m.name)}</b> 맵 티어 ${esc(st[0])}, 승률 ${f1(st[4])}%, 픽률 ${f1(st[5])}%, 적합도 ${Math.round(st[3])}.` +
+      (st
+        ? `<b>${esc(m.name)}</b> 맵 티어 ${esc(st[0])}, 승률 ${f1(st[4])}%, 픽률 ${f1(st[5])}%, 적합도 ${Math.round(st[3])}.`
+        : `<b>${esc(m.name)}</b> 고른 티어의 OW ATHENA 맵 표에 없어서 맵 통계 없이 계산했어요.`) +
         (rec ? ` 나무위키가 ${m.sym ? '' : S.side === 'atk' ? '공격 ' : '수비 '}추천 픽으로 꼽은 영웅이에요.` : ''),
     );
   }
@@ -75,7 +77,12 @@ function breakdownHTML(f: Eval): string {
     map: () => `맵 적합도 ${Math.round(det.st![3])}${det.rec ? ' · 나무위키 추천 가산' : ''}`,
     syn: () => `아군 ${det.sN}명 평균 ${fmt(det.sMean!)} (−2~+2)`,
   };
-  const off: Record<WeightKey, string> = { counter: '상대 조합을 넣으면 반영', meta: '', map: '맵을 고르면 반영', syn: '우리 팀을 넣으면 반영' };
+  const off: Record<WeightKey, string> = {
+    counter: '상대 조합을 넣으면 반영',
+    meta: '',
+    map: d.mapBy[S.map] ? '고른 티어에 이 맵 통계가 없어 빠짐' : '맵을 고르면 반영',
+    syn: '우리 팀을 넣으면 반영',
+  };
   return (['counter', 'meta', 'map', 'syn'] as WeightKey[])
     .map(k => {
       if (!(k in f.comp)) return `<div class="brow off"><span>${W_LABEL[k]}</span><span class="dv"></span><b>–</b><small>${off[k]}</small></div>`;
@@ -124,13 +131,15 @@ export function renderPanel(f: Eval | null): void {
         .join('')}</ul>`
     : '<p class="fine">우리 팀 슬롯에 영웅을 넣으면 아군별 시너지 평가가 나옵니다.</p>';
   const st = det.st;
+  // 맵 열 한 칸. 고른 티어의 맵 표에 이 영웅이 없으면 '–'
+  const mc = (v: (s: MapStat) => string) => (m ? `<td>${st ? v(st) : '–'}</td>` : '');
   let mapHTML = `<div class="scroll"><table class="st"><thead><tr><th></th><th>시즌 전체</th>${m ? `<th>${esc(m.name)}</th>` : ''}</tr></thead><tbody>
-    <tr><td>티어</td><td>${esc(h.tier)}</td>${m ? `<td>${esc(st![0])}</td>` : ''}</tr>
-    <tr><td>메타 점수</td><td>${f1(h.meta)}</td>${m ? `<td>${f1(st![2])}</td>` : ''}</tr>
-    <tr><td>승률</td><td>${f1(h.win)}%</td>${m ? `<td>${f1(st![4])}%</td>` : ''}</tr>
-    <tr><td>픽률</td><td>${f1(h.pick)}%</td>${m ? `<td>${f1(st![5])}%</td>` : ''}</tr>
-    <tr><td>밴률</td><td>${f1(h.ban)}%</td>${m ? `<td>${f1(st![6])}%</td>` : ''}</tr>
-    ${m ? `<tr><td>맵 적합도</td><td>–</td><td>${f1(st![3])}</td></tr>` : ''}
+    <tr><td>티어</td><td>${esc(h.tier)}</td>${mc(s => esc(s[0]))}</tr>
+    <tr><td>메타 점수</td><td>${f1(h.meta)}</td>${mc(s => f1(s[2]))}</tr>
+    <tr><td>승률</td><td>${f1(h.win)}%</td>${mc(s => `${f1(s[4])}%`)}</tr>
+    <tr><td>픽률</td><td>${f1(h.pick)}%</td>${mc(s => `${f1(s[5])}%`)}</tr>
+    <tr><td>밴률</td><td>${f1(h.ban)}%</td>${mc(s => `${f1(s[6])}%`)}</tr>
+    ${m ? `<tr><td>맵 적합도</td><td>–</td>${mc(s => f1(s[3]))}</tr>` : ''}
   </tbody></table></div>`;
   if (m) {
     const recs = sideRecs(m, S.side);

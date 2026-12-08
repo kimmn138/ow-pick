@@ -1,6 +1,6 @@
 // 점수 계산. 프로토타입 index.html의 evalHero()·computeRanking()을 그대로 옮기고,
 // 전역 변수 대신 데이터(d)와 상태(s)를 인자로 받습니다. 공식은 docs/PLAN.md 6장.
-import type { Eval, EvalDetail, GameData, Hero, HeroId, MapRec, RankInput, RatingKey, ScoreInput, Side, WeightKey } from '../types.ts';
+import type { Eval, EvalDetail, GameData, Hero, HeroId, MapRec, MapStat, RankInput, RatingKey, ScoreInput, Side, WeightKey } from '../types.ts';
 
 /** 등급 글자 → 점수 */
 const DIG: Record<string, number> = { '0': -2, '1': -1, '2': 0, '3': 1, '4': 2 };
@@ -79,10 +79,13 @@ export function evalHero(d: GameData, s: ScoreInput, c: HeroId): Eval {
     comp.syn = clamp(det.sMean / 0.5, -2, 2);
   }
   const m = d.mapBy[s.map];
+  // 표본이 적은 티어에서는 맵 표에 없는 영웅이 있음: 그 영웅은 맵을 고르지 않았을 때처럼 시즌 메타를 쓰고 맵 항목은 뺌
+  const st: MapStat | undefined = m?.st[c];
   if (m) {
-    const st = m.st[c];
-    det.st = st;
+    if (st) det.st = st;
     det.rec = sideRecs(m, s.side).find(r => r[0] === c) || null;
+  }
+  if (st) {
     comp.meta = clamp((st[2] - 50) / 6, -2, 2);
     comp.map = clamp((st[3] - 50) / 45 + (det.rec ? 0.4 : 0), -2, 2);
   } else comp.meta = clamp((d.by[c].meta - 50) / 6, -2, 2);

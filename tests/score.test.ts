@@ -74,6 +74,21 @@ describe('입력에 따라 빠지는 항목', () => {
     expect(r.det.st).toBeUndefined();
   });
 
+  it('고른 티어의 맵 표에 없는 영웅(표본 부족)은 시즌 Meta score를 쓰고 맵 항목이 빠짐', () => {
+    const maps = readJson<MapRec[]>(SNAPSHOT, 'maps.json');
+    const before = evalHero(d, example(), 'cassidy');
+    delete maps.find(m => m.id === '남극-반도')!.st.cassidy;
+    const d2 = indexData(d.heroes, maps);
+    const r = evalHero(d2, example(), 'cassidy');
+    expect(Object.keys(r.comp)).toEqual(['counter', 'syn', 'meta']);
+    expect(r.comp.meta).toBeCloseTo((d.by.cassidy.meta - 50) / 6, 6);
+    expect(r.det.st).toBeUndefined();
+    // 나무위키 추천 픽 정보는 통계와 상관없이 그대로
+    expect(r.det.rec).toEqual(before.det.rec);
+    // 다른 영웅은 그대로
+    expect(evalHero(d2, example(), 'shion')).toEqual(evalHero(d, example(), 'shion'));
+  });
+
   it('가중치를 모두 0으로 하면 모두 50점이고 시즌 Meta score 순으로 정렬', () => {
     const s = example({ weights: { counter: 0, meta: 0, map: 0, syn: 0 } });
     const { ranking } = computeRanking(d, s);
