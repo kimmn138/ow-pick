@@ -1,8 +1,10 @@
 // 상태 바꾸기, 다시 그리기, 이벤트 연결. 프로토타입 스크립트의 state·copy·events 부분입니다.
+// 역할을 바꿀 때 겹치는 우리 팀 영웅을 빼고 알리는 부분은 PLAN 16장입니다.
 import { type Team, ctx } from './ctx.ts';
+import { ROLE, josa } from './core/ko.ts';
 import { partyCombos } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
-import { DEF_W, EXAMPLE, KEY, changeRole, norm, normParty, remapAllies, summary } from './core/state.ts';
+import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
@@ -106,6 +108,16 @@ function choose(id: HeroId): void {
   closePicker();
 }
 
+/** 역할을 바꾼 뒤 알림: 뺀 영웅과 다시 넣은 영웅 */
+function roleNote(r: RoleChange, role: Role): string {
+  const parts: string[] = [];
+  const name = (id: HeroId) => ctx.d.by[id].name;
+  for (const id of r.out) parts.push(`${name(id)}${josa(name(id), '은', '는')} 내가 ${ROLE[role]}${josa(ROLE[role], '을', '를')} 맡아서 우리 팀에서 뺐어요.`);
+  for (const id of r.back) parts.push(`${name(id)}${josa(name(id), '을', '를')} 다시 넣었어요.`);
+  if (r.out.length && !r.back.length) parts.push('역할을 되돌리면 다시 넣어요.');
+  return parts.join(' ');
+}
+
 async function copySummary(): Promise<void> {
   const t = summary(ctx.S, ctx.d, ctx.visible, ctx.statsTiers, ctx.party?.combos[0] ?? null);
   try {
@@ -188,12 +200,16 @@ export function bindEvents(): void {
     }
     if (ds.role) {
       const v = ds.role as Role;
-      if (v !== ctx.S.role)
-        mutate(() => {
-          changeRole(ctx.S, ctx.d, v);
-          ctx.S.sel = null;
-          ctx.showAll = false;
-        });
+      if (v === ctx.S.role) return;
+      let r: RoleChange = { out: [], back: [], bench: ctx.bench };
+      mutate(() => {
+        r = changeRole(ctx.S, ctx.d, v, ctx.bench);
+        ctx.S.sel = null;
+        ctx.showAll = false;
+      });
+      ctx.bench = r.bench;
+      const note = roleNote(r, v);
+      if (note) toast(note, 4500);
       return;
     }
     if (ds.pick) {
@@ -230,6 +246,7 @@ export function bindEvents(): void {
       case 'undo':
         if (ctx.hist.length) {
           ctx.S = norm(JSON.parse(ctx.hist.pop()!), ctx.d);
+          ctx.bench = [];
           save();
           render();
           renderWeights();
@@ -240,7 +257,7 @@ export function bindEvents(): void {
         mutate(() => {
           const { pool, poolOnly, weights, tiers } = ctx.S;
           ctx.S = norm({ ...structuredClone(EXAMPLE), pool, poolOnly, weights, tiers }, ctx.d);
-          remapAllies(ctx.S, ctx.d, ctx.S.role);
+          ctx.bench = [];
         }, true);
         renderWeights();
         break;
@@ -250,6 +267,7 @@ export function bindEvents(): void {
           ctx.S.allies = [null, null, null, null];
           ctx.S.bans = [];
           ctx.S.sel = null;
+          ctx.bench = [];
         });
         break;
       case 'copy':

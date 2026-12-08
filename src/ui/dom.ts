@@ -34,10 +34,11 @@ export const chipsHTML = (r: Eval, n: number) =>
 export const tierB = (lab: string, t: string) => `<span class="tier t-${esc(t)}">${lab}<i>${esc(t)}</i></span>`;
 
 let toastT = 0;
-export function toast(t: string): void {
+/** 화면 아래 알림. ms = 보이는 시간 (긴 문장은 길게) */
+export function toast(t: string, ms = 1800): void {
   const el = $('#toast');
   el.textContent = t;
   el.classList.add('on');
   clearTimeout(toastT);
-  toastT = window.setTimeout(() => el.classList.remove('on'), 1800);
+  toastT = window.setTimeout(() => el.classList.remove('on'), ms);
 }

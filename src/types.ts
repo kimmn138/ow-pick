@@ -226,6 +226,13 @@ export interface PartyPick {
   ev: Eval;
 }
 
+/** 내 역할을 바꿀 때 우리 팀에서 뺀 영웅 (내 역할과 겹쳐서). 그 역할로 되돌리면 다시 넣음. 저장하지 않음 */
+export interface Benched {
+  id: HeroId;
+  /** 뺄 때 파티원 표시가 있었는지 */
+  party: boolean;
+}
+
 /** 2·3인큐 조합 하나 */
 export interface Combo {
   /** 나, 그다음 파티원 (슬롯 번호 순) */

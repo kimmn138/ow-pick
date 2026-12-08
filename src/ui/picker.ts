@@ -1,6 +1,7 @@
 // 영웅 선택 창 (이름·초성·영문 검색). 프로토타입과 같은 마크업입니다. 고른 뒤의 상태 변경은 app.ts의 choose()가 합니다.
+// 우리 팀·상대 팀 슬롯은 그 슬롯 역할 영웅만 보여 줍니다(한 팀은 탱커 1 · 딜러 2 · 지원 2, PLAN 16장). 역할 탭은 밴할 때만.
 import { type Team, ctx } from '../ctx.ts';
-import { ROLE, cho, f1 } from '../core/ko.ts';
+import { ROLE, cho, f1, josa } from '../core/ko.ts';
 import { SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Hero, Role } from '../types.ts';
 import { $, $$, esc, icon } from './dom.ts';
@@ -23,6 +24,11 @@ export function pickerList(): void {
   const cur = pick.team === 'bans' ? null : team[pick.i];
   const list = d.heroes.filter(h => (r === 'all' || h.role === r) && hit(h, q));
   for (const b of $$('#pkR button')) b.setAttribute('aria-pressed', String(b.dataset.r === r));
+  // 검색한 영웅이 다른 역할이면 어느 슬롯에 넣는지 알려 줌
+  const offRole = !list.length && q.trim() && r !== 'all' ? d.heroes.find(h => hit(h, q)) : undefined;
+  const none = offRole
+    ? `<p class="fine">${esc(offRole.name)}${josa(offRole.name, '은', '는')} ${ROLE[offRole.role]}${josa(ROLE[offRole.role], '이에요', '예요')}. ${ROLE[offRole.role]} 슬롯을 눌러 넣어 주세요.</p>`
+    : '<p class="fine">검색 결과가 없습니다.</p>';
   $('#pkG').innerHTML =
     list
       .map(h => {
@@ -32,16 +38,17 @@ export function pickerList(): void {
         const note = banned ? '밴됨' : taken ? '이미 선택' : other ? (pick.team === 'enemies' ? '우리 팀에도 있음' : '상대 팀에도 있음') : `시즌 ${h.tier} · 승률 ${f1(h.win)}%`;
         return `<button class="hb${h.id === cur ? ' cur' : ''}" data-hero="${h.id}"${taken || banned ? ' disabled' : ''}>${icon(h.role)}<span><b>${esc(h.name)}</b><small>${esc(note)}</small></span></button>`;
       })
-      .join('') || '<p class="fine">검색 결과가 없습니다.</p>';
+      .join('') || none;
   $('#pkN').textContent = `${list.length}명`;
 }
 
 export function openPicker(team: Team, i: number): void {
-  const { S, d } = ctx;
+  const { S } = ctx;
   const role: Role | 'all' = team === 'enemies' ? SLOT_ROLES[i] : team === 'allies' ? allyRoles(S.role)[i] : 'all';
   const cur = team === 'bans' ? null : S[team][i];
-  ctx.pick = { team, i, role: cur ? d.by[cur].role : role, back: document.activeElement };
+  ctx.pick = { team, i, role, back: document.activeElement };
   $('#pkT').textContent = team === 'bans' ? '밴할 영웅' : `${team === 'enemies' ? '상대 팀' : '우리 팀'} · ${ROLE[role as Role]} 슬롯`;
+  $('#pkR').hidden = team !== 'bans';
   $('#pkClear').hidden = team === 'bans' || !cur;
   $<HTMLInputElement>('#pkQ').value = '';
   pickerList();

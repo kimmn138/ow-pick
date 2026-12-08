@@ -1,6 +1,6 @@
 // 화면 전체가 함께 쓰는 상태. 프로토타입 스크립트의 클로저 변수(H, by, S, ranking, visible, hist, pick …)를 한곳에 모았습니다.
 import { EXAMPLE } from './core/state.ts';
-import type { Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, State } from './types.ts';
+import type { Benched, Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, State } from './types.ts';
 
 export type Team = 'allies' | 'enemies' | 'bans';
 
@@ -31,6 +31,8 @@ export interface Ctx {
   /** 1위 카드와 운영법 패널에 보이는 영웅 */
   focus: Eval | null;
   showAll: boolean;
+  /** 내 역할을 바꿀 때 우리 팀에서 뺀 영웅. 역할을 되돌리면 다시 넣음 (core/state.ts changeRole). 저장하지 않음 */
+  bench: Benched[];
   /** 운영법 패널에서 펼친 본문. 키 = 'mu:<상대>' 또는 'sy:<아군>'. 저장하지 않음 */
   open: Set<string>;
   /** open이 누구의 패널 기준인지. 패널 영웅이 바뀌면 모두 접음 */
@@ -53,6 +55,7 @@ export const ctx: Ctx = {
   party: null,
   focus: null,
   showAll: false,
+  bench: [],
   open: new Set(),
   openFor: null,
   hist: [],

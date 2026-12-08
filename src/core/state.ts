@@ -1,6 +1,6 @@
 // 화면 상태의 기본값, 저장된 상태 정리, 슬롯 규칙, 조합 복사 문구. 값은 프로토타입과 같습니다.
-// 파티 표시(party)와 그 규칙은 프로토타입에 없던 것입니다(PLAN 15장).
-import type { Combo, Eval, GameData, HeroId, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
+// 파티 표시(party)와 그 규칙은 프로토타입에 없던 것입니다(PLAN 15장). 역할을 바꿀 때 겹치는 영웅을 빼는 규칙은 16장.
+import type { Benched, Combo, Eval, GameData, HeroId, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
 import { ROLE } from './ko.ts';
 import { clamp } from './score.ts';
 import { normTiers, tierLabel } from './stats.ts';
@@ -65,6 +65,7 @@ export function norm(x: unknown, d: GameData): State {
   s.example = !!s.example;
   s.tiers = normTiers(s.tiers);
   s.party = normParty(s.party);
+  fixTeams(s, d);
   return s;
 }
 
@@ -74,39 +75,112 @@ export function normParty(x: unknown): number[] {
   return [...new Set(ok)].sort((a, b) => a - b).slice(0, MAX_PARTY);
 }
 
-/** 내 역할을 바꿨을 때 우리 팀 영웅을 새 슬롯 역할에 맞게 다시 배치 */
-export function remapAllies(s: State, d: GameData, role: Role): void {
-  const roles = allyRoles(role);
-  const out: (HeroId | null)[] = [null, null, null, null];
+/** 영웅을 슬롯 역할에 맞게 넣음. ids[i] = 지금 i번 칸의 영웅.
+ *  칸의 역할이 영웅 역할과 같으면 그 칸 그대로, 아니면 같은 역할의 앞쪽 빈 칸으로 옮김.
+ *  들어갈 칸이 없는 영웅은 out (한 팀은 탱커 1 · 딜러 2 · 지원 2라서). 같은 영웅이 두 번 있으면 뒤의 것은 버림 */
+export function placeTeam(
+  d: GameData,
+  ids: readonly (HeroId | null)[],
+  roles: readonly Role[],
+): { slots: (HeroId | null)[]; out: HeroId[] } {
+  const slots: (HeroId | null)[] = roles.map(() => null);
+  const seen = new Set<HeroId>();
   const rest: HeroId[] = [];
-  for (const id of s.allies.filter((x): x is HeroId => !!x)) {
-    const i = roles.findIndex((r, k) => r === d.by[id].role && !out[k]);
-    if (i >= 0) out[i] = id;
+  ids.forEach((id, i) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    if (roles[i] === d.by[id].role) slots[i] = id;
     else rest.push(id);
-  }
+  });
+  const out: HeroId[] = [];
   for (const id of rest) {
-    const i = out.indexOf(null);
-    if (i >= 0) out[i] = id;
+    const k = roles.findIndex((r, i) => r === d.by[id].role && !slots[i]);
+    if (k >= 0) slots[k] = id;
+    else out.push(id);
   }
-  s.allies = out;
+  return { slots, out };
 }
 
-/** 내 역할을 바꿈. 우리 팀 영웅을 새 슬롯 역할에 맞게 옮기고(remapAllies), 파티 표시도 그 아군을 따라 옮김.
- *  영웅이 없는 파티 슬롯은 같은 역할의 빈 슬롯으로 옮기고, 그런 슬롯이 없으면 지움 */
-export function changeRole(s: State, d: GameData, role: Role): void {
-  const prev = allyRoles(s.role);
-  const marks = s.party.map(i => ({ id: s.allies[i], role: prev[i] }));
-  s.role = role;
-  remapAllies(s, d, role);
+/** 역할을 바꾼 결과. 알림 문구와 다음 역할 변경에 씀 */
+export interface RoleChange {
+  /** 내 역할과 겹쳐서 우리 팀에서 뺀 영웅 */
+  out: HeroId[];
+  /** 전에 뺐다가 이번에 다시 넣은 영웅 */
+  back: HeroId[];
+  /** 다음 역할 변경에 넘길 대기 목록 (최근 것부터) */
+  bench: Benched[];
+}
+
+/** 내 역할을 바꿈 (PLAN 16장). 한 팀은 탱커 1 · 딜러 2 · 지원 2라서, 우리 팀에서 새 역할 칸 하나가 없어지고
+ *  옛 역할 칸 하나가 생깁니다. 없어지는 칸의 영웅은 우리 팀에서 빼서 bench에 두고(그 아군이 나와 역할을 맞바꾼 것으로 봄),
+ *  새로 생긴 칸에는 전에 그 역할에서 뺀 영웅을 다시 넣습니다. 그래서 역할을 바꿨다가 되돌리면 우리 팀이 그대로 돌아옵니다.
+ *  나머지 영웅은 칸의 역할이 그대로면 그 칸에 남고(placeTeam), 파티 표시는 그 영웅을 따라갑니다.
+ *  파티원의 영웅을 뺐거나 파티원의 빈 칸이 없어지면 그 파티원은 내 옛 역할 칸으로 옮깁니다(역할 맞바꿈) */
+export function changeRole(s: State, d: GameData, role: Role, bench: readonly Benched[] = []): RoleChange {
+  const old = s.role;
+  const prev = allyRoles(old);
   const roles = allyRoles(role);
+  const { slots, out } = placeTeam(d, s.allies, roles);
+  const markedIds = new Set(s.party.map(i => s.allies[i]).filter((x): x is HeroId => !!x));
+  // 파티 표시: 영웅을 따라가거나 그 자리에 남음. 갈 곳이 없어진 파티원은 free (가고 싶은 칸 역할 순서)
   const next: number[] = [];
-  for (const m of marks) if (m.id) next.push(s.allies.indexOf(m.id));
-  for (const m of marks) {
-    if (m.id) continue;
-    const i = roles.findIndex((r, k) => r === m.role && !s.allies[k] && !next.includes(k));
-    if (i >= 0) next.push(i);
+  const free: Role[][] = [];
+  for (const i of s.party) {
+    const id = s.allies[i];
+    if (id && slots.includes(id)) next.push(slots.indexOf(id));
+    else if (id) free.push([old]);
+    else if (roles[i] === prev[i] && !slots[i] && !next.includes(i)) next.push(i);
+    else free.push([prev[i], old]);
   }
+  const empty = (r: Role) => roles.findIndex((x, i) => x === r && !slots[i] && !next.includes(i));
+  // 새로 생긴 옛 역할 칸에 전에 뺀 그 역할 영웅을 다시 넣음. 밴됐거나 이미 우리 팀에 있는 영웅은 대기 목록에서 지움
+  const back: HeroId[] = [];
+  const keep: Benched[] = [];
+  for (const b of bench) {
+    if (!d.by[b.id] || s.bans.includes(b.id) || s.allies.includes(b.id)) continue;
+    const k = !back.length && d.by[b.id].role === old ? empty(old) : -1;
+    if (k < 0) {
+      keep.push(b);
+      continue;
+    }
+    slots[k] = b.id;
+    back.push(b.id);
+    // 파티원이던 영웅이 돌아오면 갈 곳이 없던 파티원 표시를 그 영웅에게 (역할을 되돌린 것)
+    if (b.party && free.length) {
+      const j = free.findIndex(p => p.includes(old));
+      free.splice(j < 0 ? 0 : j, 1);
+      next.push(k);
+    }
+  }
+  for (const pref of free)
+    for (const r of pref) {
+      const k = empty(r);
+      if (k >= 0) {
+        next.push(k);
+        break;
+      }
+    }
+  s.role = role;
+  s.allies = slots;
   s.party = normParty(next);
+  const benched = out.map(id => ({ id, party: markedIds.has(id) }));
+  const ids = new Set(benched.map(b => b.id));
+  return { out, back, bench: [...benched, ...keep.filter(b => !ids.has(b.id))].slice(0, 4) };
+}
+
+/** 저장된 상태의 팀을 슬롯 역할에 맞게 고침. 예전 버전은 역할을 바꾸면 영웅을 다른 역할 칸에 남겼음.
+ *  파티 표시는 영웅을 따라가고, 빠진 영웅의 표시는 지움 */
+function fixTeams(s: State, d: GameData): void {
+  const { slots } = placeTeam(d, s.allies, allyRoles(s.role));
+  const next: number[] = [];
+  for (const i of s.party) {
+    const id = s.allies[i];
+    if (!id) next.push(i);
+    else if (slots.includes(id)) next.push(slots.indexOf(id));
+  }
+  s.allies = slots;
+  s.party = normParty(next);
+  s.enemies = placeTeam(d, s.enemies, SLOT_ROLES).slots;
 }
 
 /** '조합 복사' 문구. tiers = 점수에 쓴 통계의 티어 (점수가 티어에 따라 달라서 함께 적음).
