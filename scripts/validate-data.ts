@@ -7,7 +7,7 @@ import { RANK_TIERS } from '../src/core/stats.ts';
 import type { HeroId, RankTier, TextEntry } from '../src/types.ts';
 import { readBuilt } from './build-data.ts';
 import { CONFIG, PUBLIC_DATA } from './config.ts';
-import { fit3 } from './lib/fit.ts';
+import { fit3, fitMinimax } from './lib/fit.ts';
 import type { BuiltData } from './types.ts';
 
 export interface Issue {
@@ -20,6 +20,7 @@ export interface ValidateConfig {
   expectedHeroes: number;
   expectedMaps: number;
   maxResidual: number;
+  maxMissingPerMap: number;
   metaCoef: number;
   metaCoefTolerance: number;
   dropTolerance: number;
@@ -32,6 +33,7 @@ export const DEFAULT_VALIDATE: ValidateConfig = {
   expectedHeroes: CONFIG.expectedHeroes,
   expectedMaps: CONFIG.expectedMaps,
   maxResidual: CONFIG.maxResidual,
+  maxMissingPerMap: CONFIG.maxMissingPerMap,
   metaCoef: CONFIG.metaCoef,
   metaCoefTolerance: CONFIG.metaCoefTolerance,
   dropTolerance: CONFIG.dropTolerance,
@@ -64,6 +66,7 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
   // 1. 영웅
   const ids = cur.heroes.map(h => h.id);
   const idSet = new Set<HeroId>(ids);
+  const selfRated: string[] = [];
   if (ids.length !== cfg.expectedHeroes) err('영웅', `${ids.length}명 (기대 ${cfg.expectedHeroes}명). 새 영웅이면 scripts/config.ts의 기대값을 고치세요`);
   for (const d of dupes(ids)) err('영웅', `id 중복: ${d}`);
   cur.heroes.forEach((h, i) => {
@@ -72,9 +75,11 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
     if (!ROLES.has(h.role)) err(w, `알 수 없는 역할 ${h.role}`);
     for (const key of ['mu', 'sy'] as const) {
       if (h[key].length !== ids.length || !/^[0-4.]*$/.test(h[key])) err(w, `${key} 등급 문자열이 이상함 (길이 ${h[key].length}, 기대 ${ids.length})`);
-      else if (h[key][i] !== '.') err(w, `${key}: 자기 자신을 평가함`);
+      else if (h[key][i] !== '.') selfRated.push(`${h.id}(${key})`);
     }
   });
+  // 나무위키 문서에 미러전 평가가 있는 영웅 (프로토타입 데이터에도 있음). 점수는 미러전을 빼고 계산
+  if (selfRated.length) info('영웅', `자기 자신 평가(미러전, 점수에는 안 씀): ${selfRated.join(', ')}`);
 
   // 2. 맵
   if (cur.maps.length !== cfg.expectedMaps) err('맵', `${cur.maps.length}개 (기대 ${cfg.expectedMaps}개). 새 맵이면 scripts/config.ts를 고치세요`);
@@ -91,6 +96,7 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
   let worst = { res: 0, where: '' };
   let aMin = Infinity;
   let aMax = -Infinity;
+  let missingTotal = 0;
   for (const t of cfg.tiers) {
     const st = cur.stats[t];
     if (!st) {
@@ -112,31 +118,39 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
         err(where, '맵 통계가 없음');
         continue;
       }
+      // 표본이 적은 티어에서는 맵 표에 없는 영웅이 있음 (예: 그랜드마스터 도라도 라마트라).
+      // 사이트는 그 영웅을 그 맵 통계 없이(메타는 시즌 값, 맵 항목 제외) 계산. 많이 빠지면 응답이 잘못된 것으로 봄
+      const missing = ids.filter(id => !rows[id]);
+      missingTotal += missing.length;
+      if (missing.length > cfg.maxMissingPerMap) err(where, `영웅 ${missing.length}명 없음 (허용 ${cfg.maxMissingPerMap}명): ${missing.join(', ')}`);
+      else if (missing.length) warn(where, `${missing.join(', ')} 없음 (표본이 적은 듯. 이 영웅은 이 맵 통계 없이 계산)`);
       const ok = ids.filter(id => {
         const r = rows[id];
-        if (!r) err(where, `${id} 없음`);
-        else if (!GRADES.has(r[0]) || !r.slice(1).every(inRange)) err(where, `${id} 값이 이상함 ${JSON.stringify(r)}`);
-        else return true;
+        if (r && (!GRADES.has(r[0]) || !r.slice(1).every(inRange))) err(where, `${id} 값이 이상함 ${JSON.stringify(r)}`);
+        else return !!r;
         return false;
       });
       for (const id of Object.keys(rows)) if (!idSet.has(id)) err(where, `영웅 목록에 없는 ${id}`);
       if (ok.length < 3) continue;
-      const f = fit3(
-        ok.map(id => rows[id][2]),
-        ok.map(id => rows[id][3]),
-        ok.map(id => rows[id][1]),
-      );
-      const wi = f.res.indexOf(f.maxRes);
+      const meta = ok.map(id => rows[id][2]);
+      const fit = ok.map(id => rows[id][3]);
+      const total = ok.map(id => rows[id][1]);
+      // a: 최소제곱으로 구해 0.8 근처인지. 잔차: a = 0.8로 두고 b·c를 가장 큰 잔차가 가장 작게 골라 기준 안인지
+      const f = fit3(meta, fit, total);
       if (!Number.isFinite(f.a) || Math.abs(f.a - cfg.metaCoef) > cfg.metaCoefTolerance)
         err(where, `검증식 Total ≈ a·Meta + b·Fit + c 의 a가 ${f.a.toFixed(4)} (기대 ${cfg.metaCoef}±${cfg.metaCoefTolerance})`);
-      if (!(f.maxRes <= cfg.maxResidual)) err(where, `검증식 잔차 ${f.maxRes.toFixed(3)} > ${cfg.maxResidual} (가장 큰 영웅 ${ok[wi]})`);
-      if (f.maxRes > worst.res) worst = { res: f.maxRes, where: `${t} · ${m.slug} · ${ok[wi]}` };
+      const mm = fitMinimax(meta, fit, total, cfg.metaCoef);
+      const wi = mm.res.indexOf(mm.maxRes);
+      if (!(mm.maxRes <= cfg.maxResidual)) err(where, `검증식 잔차 ${mm.maxRes.toFixed(3)} > ${cfg.maxResidual} (가장 큰 영웅 ${ok[wi]})`);
+      if (mm.maxRes > worst.res) worst = { res: mm.maxRes, where: `${t} · ${m.slug} · ${ok[wi]}` };
       aMin = Math.min(aMin, f.a);
       aMax = Math.max(aMax, f.a);
     }
   }
   for (const t of cur.meta.athena.tiers) if (!cfg.tiers.includes(t)) warn('통계 기준', `알 수 없는 티어 ${t}`);
-  if (aMin <= aMax) info('검증식', `a = ${aMin.toFixed(4)} ~ ${aMax.toFixed(4)}, 최대 잔차 ${worst.res.toFixed(3)} (${worst.where})`);
+  if (aMin <= aMax)
+    info('검증식', `최소제곱 a = ${aMin.toFixed(4)} ~ ${aMax.toFixed(4)}, a = ${cfg.metaCoef}로 둔 최대 잔차 ${worst.res.toFixed(3)} (${worst.where})`);
+  if (missingTotal) info('통계', `맵 표에 없는 영웅 모두 ${missingTotal}건 (위 '주의' 참고)`);
 
   // 4. 본문
   let muTexts = 0;

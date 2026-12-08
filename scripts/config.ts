@@ -17,8 +17,10 @@ export const CONFIG = {
   expectedHeroes: 54,
   /** 맵 수. 다르면 검증 실패 */
   expectedMaps: 31,
-  /** 검증식 Total ≈ a·Meta + b·Fit + c 의 최대 잔차 */
+  /** 검증식 Total ≈ 0.8·Meta + b·Fit + c 의 최대 잔차 (b·c는 가장 큰 잔차가 가장 작게 고름) */
   maxResidual: 0.1,
+  /** 맵 표 하나에 없어도 되는 영웅 수 (표본이 적은 티어). 넘으면 검증 실패 */
+  maxMissingPerMap: 3,
   /** 검증식의 a는 0.8 근처여야 함 */
   metaCoef: 0.8,
   metaCoefTolerance: 0.01,

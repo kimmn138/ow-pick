@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fit3 } from '../scripts/lib/fit.ts';
+import { fit3, fitMinimax } from '../scripts/lib/fit.ts';
 import type { BuiltData } from '../scripts/types.ts';
 import { DEFAULT_VALIDATE, footnoteProblem, validateData } from '../scripts/validate-data.ts';
 import { RANK_TIERS } from '../src/core/stats.ts';
@@ -66,6 +66,44 @@ describe('fit3', () => {
   });
 });
 
+describe('fitMinimax (a 고정, 가장 큰 잔차를 가장 작게)', () => {
+  it('정확히 맞는 데이터는 b·c를 되찾고 잔차 0', () => {
+    const y = META.map((m, i) => 0.8 * m + 0.05 * FIT[i] + 6);
+    const f = fitMinimax(META, FIT, y, 0.8);
+    expect(f.b).toBeCloseTo(0.05, 9);
+    expect(f.c).toBeCloseTo(6, 9);
+    expect(f.maxRes).toBeLessThan(1e-9);
+  });
+
+  it('한 영웅만 0.5 어긋나도 잔차 기준 0.1을 크게 넘음 (b·c를 움직여도 절반 근처까지만 줄어듦)', () => {
+    const y = META.map((m, i) => 0.8 * m + 0.05 * FIT[i] + 6 + (i === 3 ? 0.5 : 0));
+    const r = fitMinimax(META, FIT, y, 0.8).maxRes;
+    expect(r).toBeGreaterThan(0.2);
+    expect(r).toBeLessThanOrEqual(0.25 + 1e-9);
+  });
+
+  it('소수 첫째 자리 반올림만 있으면 가장 큰 잔차는 0.05·(1 + a + b)를 넘지 않음 (최소제곱은 넘을 수 있음)', () => {
+    // 고정 시드 난수: 54명 × 300번
+    let seed = 12345;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    let lsOver = 0;
+    for (let k = 0; k < 300; k++) {
+      const b = 0.04 + 0.28 * rnd();
+      const c = -10 + 10 * rnd();
+      const meta = Array.from({ length: 54 }, () => 40 + 25 * rnd());
+      const fit = Array.from({ length: 54 }, () => 100 * rnd());
+      const y = meta.map((m, i) => round1(0.8 * m + b * fit[i] + c));
+      const m1 = meta.map(round1);
+      const f1 = fit.map(round1);
+      const bound = 0.05 * (1 + 0.8 + b);
+      expect(fitMinimax(m1, f1, y, 0.8).maxRes).toBeLessThanOrEqual(bound + 1e-9);
+      if (fit3(m1, f1, y).maxRes > bound) lsOver++;
+    }
+    // 최소제곱으로는 반올림만으로도 한계를 넘는 표가 생김 (첫 전체 수집에서 실제로 0.104까지 나옴)
+    expect(lsOver).toBeGreaterThan(0);
+  });
+});
+
 describe('validateData', () => {
   it('맞는 데이터는 오류 없음', () => {
     expect(errors(built())).toEqual([]);
@@ -82,10 +120,27 @@ describe('validateData', () => {
     expect(errors(b)).toContain('통계 Diamond: 티어 통계가 없음');
   });
 
-  it('맵 통계에서 영웅이 빠지면 오류', () => {
+  it('맵 통계에서 영웅이 몇 명 빠지면 주의만 (표본이 적은 티어)', () => {
     const b = built();
-    delete b.stats.Bronze!.maps['route-66'].h4;
-    expect(errors(b)).toContain('통계 Bronze · route-66: h4 없음');
+    delete b.stats.Grandmaster!.maps['route-66'].h4;
+    expect(errors(b)).toEqual([]);
+    const warns = validateData(b, null, cfg).filter(i => i.level === 'warn');
+    expect(warns.map(i => i.where)).toEqual(['통계 Grandmaster · route-66']);
+    expect(warns[0].msg.startsWith('h4 없음')).toBe(true);
+  });
+
+  it('맵 통계에서 허용보다 많이 빠지면 오류', () => {
+    const b = built();
+    for (const id of ['h1', 'h2', 'h4']) delete b.stats.Bronze!.maps['route-66'][id];
+    expect(errors(b)).toEqual([]);
+    delete b.stats.Bronze!.maps['route-66'].h5;
+    expect(errors(b)).toContain('통계 Bronze · route-66: 영웅 4명 없음 (허용 3명): h1, h2, h4, h5');
+  });
+
+  it('시즌 표에서 영웅이 빠지면 오류', () => {
+    const b = built();
+    delete b.stats.Bronze!.overall.h4;
+    expect(errors(b)).toContain('통계 Bronze · 시즌: h4 없음');
   });
 
   it('검증식이 안 맞으면 오류', () => {
@@ -100,11 +155,12 @@ describe('validateData', () => {
     expect(errors(b)).toContain('통계 기준: 지역이 Americas (기대 Korea)');
   });
 
-  it('등급 문자열이 자기 자신을 평가하면 오류', () => {
+  it('자기 자신 평가(나무위키 미러전 평가)는 정보로만 알림', () => {
     const b = built();
     b.heroes[0].mu = `3${b.heroes[0].mu.slice(1)}`;
     b.meta.counts.mu++;
-    expect(errors(b)).toContain('영웅 h0: mu: 자기 자신을 평가함');
+    expect(errors(b)).toEqual([]);
+    expect(validateData(b, null, cfg).some(i => i.level === 'info' && i.msg === '자기 자신 평가(미러전, 점수에는 안 씀): h0(mu)')).toBe(true);
   });
 
   it('각주 표시와 각주 수가 다르면 오류', () => {
