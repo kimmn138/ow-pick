@@ -31,7 +31,9 @@ function seeded(seed: string): () => number {
 
 // ── 공식 이미지 ─────────────────────────────────────────────
 
-const IMG = `${import.meta.env.BASE_URL}data/img/`;
+/** 사이트 안의 경로 → 절대 주소. 작은 창(ui/quick.ts)은 about:blank 문서라 '/ow-pick/…' 같은 경로가 풀리지 않을 수 있어서 */
+const abs = (p: string) => (typeof location === 'undefined' ? p : new URL(p, location.href).href);
+const IMG = abs(`${import.meta.env.BASE_URL}data/img/`);
 /** 받지 못한 이미지 주소. 다시 그릴 때 또 요청하지 않고 바로 직접 그린 그림을 씀 */
 const failed = new Set<string>();
 
@@ -44,15 +46,16 @@ function imgSrc(path: string, v: string | undefined): string | null {
 const heroSrc = (h: HeroBase) => imgSrc(`heroes/${h.id}`, h.img);
 const mapSrc = (m: MapBase) => imgSrc(`maps/${m.slug}`, m.img);
 
-/** 이미지를 받지 못하면(파일 없음, 연결 끊김) 그 자리를 직접 그린 그림으로 바꿈. 처음에 한 번 설치 (main.ts).
- *  data-fb: h = 초상화(지우면 아래의 글자 아바타가 보임), t:<맵 id> = 작은 맵 그림, b:<맵 id> = 보드 배경,
- *  r:<티어> = 티어 배지 */
-export function installImageFallback(): void {
-  document.addEventListener(
+/** 이미지를 받지 못하면(파일 없음, 연결 끊김) 그 자리를 직접 그린 그림으로 바꿈. 문서마다 처음에 한 번 설치
+ *  (main.ts, 작은 창은 ui/quick.ts). data-fb: h = 초상화(지우면 아래의 글자 아바타가 보임), t:<맵 id> = 작은 맵 그림,
+ *  b:<맵 id> = 보드 배경, r:<티어> = 티어 배지 */
+export function installImageFallback(doc: Document = document): void {
+  doc.addEventListener(
     'error',
     e => {
-      const img = e.target;
-      if (!(img instanceof HTMLImageElement) || !img.dataset.fb) return;
+      // 작은 창의 요소는 그 창의 HTMLImageElement라서 instanceof 대신 태그 이름으로 봄
+      const img = e.target as HTMLImageElement | null;
+      if (img?.tagName !== 'IMG' || !img.dataset.fb) return;
       failed.add(img.getAttribute('src') ?? '');
       const fb = img.dataset.fb;
       const id = fb.slice(2);
@@ -86,7 +89,7 @@ export function avatar(id: HeroId, size = ''): string {
 
 // ── 티어 배지 ───────────────────────────────────────────────
 
-const RANKS = `${import.meta.env.BASE_URL}img/ranks/`;
+const RANKS = abs(`${import.meta.env.BASE_URL}img/ranks/`);
 
 /** 티어 배지: 랭크 엠블럼(public/img/ranks/<티어 소문자>.png). '전체 유저'와 받지 못한 엠블럼은 직접 그린 배지.
  *  엠블럼은 80×80(마스터 100×80, 그랜드마스터 118×80)이라 가로가 조금 넓은 칸(.te)에 비율대로 넣음 */
