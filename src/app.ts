@@ -2,7 +2,7 @@
 // 내 카드를 누르면 열리는 추천 목록과 맵 선택 창, 역할을 바꿀 때의 알림은 PLAN 16장입니다.
 import { type Team, ctx } from './ctx.ts';
 import { ROLE, josa } from './core/ko.ts';
-import { partyCombos } from './core/party.ts';
+import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
 import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
@@ -78,6 +78,9 @@ export function render(): void {
   ctx.party = partyCombos(ctx.d, ctx.S);
   const f = focusRow(visible, ctx.S.sel);
   ctx.focus = f;
+  // 파티원 혼자 바꿀 때: 나는 내 카드의 영웅 그대로
+  ctx.solos = soloRankings(ctx.d, ctx.S, f?.id ?? null);
+  if (ctx.soloTab !== null && !ctx.S.party.includes(ctx.soloTab)) ctx.soloTab = null;
   renderBoard(f);
   renderCombos();
   renderList(f);
@@ -123,6 +126,8 @@ export function setRole(v: Role): string {
     r = changeRole(ctx.S, ctx.d, v, ctx.bench);
     ctx.S.sel = null;
     ctx.showAll = false;
+    // 파티원의 슬롯 번호가 바뀔 수 있어서 '혼자 바꿀 때'는 나로
+    ctx.soloTab = null;
   });
   ctx.bench = r.bench;
   return roleNote(r, v);
@@ -157,16 +162,19 @@ function choose(id: HeroId): void {
 
 // ── 추천 목록 (내 카드를 누르면 열림) ───────────────────────
 
-/** 추천 목록 열기. combos = 파티 조합부터 보이게, focusList = 키보드로 열었으면 고른 줄로 포커스 */
-function openSheet(focusList: boolean, combos = false): void {
+/** 추천 목록 열기. at = 처음 보일 곳: 'list' 내 순위의 고른 줄, 'combos' 파티 조합, 'solo' 혼자 바꿀 때(고른 사람 버튼으로 포커스).
+ *  focusList = 키보드로 열었으면 고른 줄로 포커스 */
+function openSheet(focusList: boolean, at: 'list' | 'combos' | 'solo' = 'list'): void {
   ctx.rkOpen = true;
   $('#rk').hidden = false;
   syncMeBtn();
   const body = $('#rkb');
   const sel = document.querySelector<HTMLElement>('#rank .row.sel .rb') ?? document.querySelector<HTMLElement>('#rank .rb');
-  if (combos || !sel) body.scrollTop = 0;
-  else if (sel) body.scrollTop = Math.max(0, sel.offsetTop - body.offsetTop - 60);
-  if (combos) refocus('#cList .cap');
+  if (at === 'solo') body.scrollTop = Math.max(0, $('#solo').offsetTop - body.offsetTop - 8);
+  else if (at === 'combos' || !sel) body.scrollTop = 0;
+  else body.scrollTop = Math.max(0, sel.offsetTop - body.offsetTop - 60);
+  if (at === 'combos') refocus('#cList .cap');
+  else if (at === 'solo') refocus('#soloSeg [aria-pressed="true"]');
   else if (focusList && sel) sel.focus();
 }
 
@@ -248,6 +256,36 @@ export function bindEvents(): void {
       toast('조합을 적용했어요');
       return;
     }
+    if (ds.solo !== undefined) {
+      // 혼자 바꿀 때: 나 · 파티원 중 누구의 순위를 볼지
+      ctx.soloTab = ds.solo === 'me' ? null : +ds.solo;
+      ctx.showAll = false;
+      renderList(ctx.focus);
+      refocus(`[data-solo="${ds.solo}"]`);
+      return;
+    }
+    if (ds.soloOpen !== undefined) {
+      // 보드 파티 줄의 '혼자 바꾸면': 추천 목록을 그 파티원의 순위로 엶
+      ctx.soloTab = +ds.soloOpen;
+      ctx.showAll = false;
+      renderList(ctx.focus);
+      openSheet(e.detail === 0, 'solo');
+      return;
+    }
+    if (ds.mate !== undefined) {
+      // 파티원 순위의 영웅을 그 파티원 슬롯에 넣음
+      const slot = +ds.mate;
+      const id = ds.mhero!;
+      const old = ctx.S.allies[slot];
+      const name = (x: HeroId) => ctx.d.by[x].name;
+      const role = ROLE[ctx.d.by[id].role];
+      mutate(() => {
+        ctx.S.allies[slot] = id;
+      });
+      refocus(`[data-solo="${slot}"]`);
+      toast(old ? `${role} 파티원: ${name(old)} → ${name(id)}` : `${name(id)}${josa(name(id), '을', '를')} ${role} 슬롯에 넣었어요`);
+      return;
+    }
     if (ds.unban) {
       const id = ds.unban;
       mutate(() => {
@@ -305,10 +343,18 @@ export function bindEvents(): void {
     switch (b.id) {
       case 'meBtn':
         if (ctx.rkOpen) closeSheet(false);
-        else openSheet(e.detail === 0);
+        else {
+          // 내 카드로 열면 내 순위로
+          if (ctx.soloTab !== null) {
+            ctx.soloTab = null;
+            ctx.showAll = false;
+            renderList(ctx.focus);
+          }
+          openSheet(e.detail === 0);
+        }
         break;
       case 'openCombos':
-        openSheet(true, true);
+        openSheet(true, 'combos');
         break;
       case 'rkX':
         closeSheet(true);
@@ -379,7 +425,7 @@ export function bindEvents(): void {
   document.addEventListener('click', e => {
     if (!ctx.rkOpen) return;
     const t = e.target as Element | null;
-    if (!t?.isConnected || t.closest('#rk, #meBtn, #openCombos, #panel, dialog, .toast')) return;
+    if (!t?.isConnected || t.closest('#rk, #meBtn, #openCombos, [data-solo-open], #panel, dialog, .toast')) return;
     closeSheet(false);
   });
   document.addEventListener('keydown', e => {

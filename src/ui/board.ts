@@ -98,7 +98,22 @@ function partyHTML(): string {
     : ctx.party
       ? '<p class="pn">조건에 맞는 조합이 없어요. 밴 목록이나 주력 영웅 필터를 확인하세요.</p>'
       : '<p class="pn">같이 큐를 돌리는 아군을 고르면 함께 바꿀 조합을 추천해요. 최대 2명.</p>';
-  return `<span class="lab" id="partyLab">파티</span>${btns}${tail}`;
+  return `<span class="lab" id="partyLab">파티</span>${btns}${tail}${soloHTML()}`;
+}
+
+/** 파티원마다 혼자 바꿀 때 1위 (PLAN 21장): 지금 영웅보다 점수가 높으면 그 영웅과 오르는 점수, 아니면 그대로.
+ *  누르면 추천 목록을 그 파티원의 순위로 엶 */
+function soloHTML(): string {
+  const items = ctx.solos.flatMap(x => {
+    const best = x.ranking[0];
+    if (!best) return [];
+    const role = ROLE[x.role];
+    const cur = x.ranking.find(r => r.id === x.cur);
+    const gain = cur ? best.score - cur.score : 0;
+    const text = !cur ? `${role} 1위 ${nm(best.id)}` : best !== cur && gain > 0 ? `${role} ${nm(cur.id)} → ${nm(best.id)} <em>+${gain}</em>` : `${role} ${nm(cur.id)} 그대로`;
+    return [`<button class="lnk" type="button" data-solo-open="${x.slot}" aria-controls="rk">${text}</button>`];
+  });
+  return items.length ? `<p class="pbest psolo"><b>혼자 바꾸면</b> ${items.join(' ')}</p>` : '';
 }
 
 function weakHTML(): string {

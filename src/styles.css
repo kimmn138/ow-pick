@@ -70,6 +70,8 @@ img.mart{object-fit:cover}
 .seg button .ri{width:17px;height:17px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+/* .seg는 overflow:hidden이라 바깥 포커스 테두리가 잘림: 안쪽에 그림 */
+.seg button:focus-visible{outline-offset:-3px}
 .seg button:disabled{opacity:.45;cursor:default}
 .fside .seg{width:190px}
 .ftier .tsel{width:210px}
@@ -151,6 +153,8 @@ img.mart{object-fit:cover}
 .pbest{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 0;font-size:14px}
 .pbest b{font-weight:800}
 .pbest em{font-style:normal;font-weight:800;color:#fff;background:rgba(255,255,255,.18);border-radius:6px;padding:0 6px}
+.psolo .lnk{display:inline-flex;align-items:center;gap:6px}
+.psolo .lnk em{background:var(--org)}
 .lnk{border:0;background:#fff;color:#1747b8;font-weight:800;font-size:13px;border-radius:999px;min-height:30px;padding:0 12px}
 .slot.pt .sb{border-style:solid;border-color:#fff}
 .ptag{font-size:12px;font-weight:800;line-height:1.5;padding:0 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
@@ -206,6 +210,11 @@ img.mart{object-fit:cover}
 .more{margin-top:10px;width:100%}
 .empty{padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--mute)}
 .rkb>.fine{margin:10px 0 0}
+/* 혼자 바꿀 때: 나 · 파티원 중 누구의 순위를 볼지 (PLAN 21장) */
+.solo .sub{margin-bottom:8px}
+.sseg button{min-width:0}
+.sseg button span{overflow:hidden;text-overflow:ellipsis}
+.solo .fine{margin:8px 0 10px;font-size:13px}
 /* 2·3인큐 조합 추천 (추천 목록 맨 위) */
 .cbox h3{font-size:18px;margin:2px 0 10px}
 .cmbs{list-style:none;margin:0;padding:0;display:grid;gap:8px}

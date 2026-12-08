@@ -1,6 +1,6 @@
 // 화면 전체가 함께 쓰는 상태. 프로토타입 스크립트의 클로저 변수(H, by, S, ranking, visible, hist, pick …)를 한곳에 모았습니다.
 import { EXAMPLE } from './core/state.ts';
-import type { Benched, Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, State } from './types.ts';
+import type { Benched, Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, Solo, State } from './types.ts';
 
 export type Team = 'allies' | 'enemies' | 'bans';
 
@@ -28,6 +28,10 @@ export interface Ctx {
   field: Likely[] | null;
   /** 2·3인큐 조합 추천. 파티원을 고르지 않았으면 null */
   party: { combos: Combo[]; base: Combo | null } | null;
+  /** 파티원마다 그 사람만 바꿀 때의 순위 (PLAN 21장). 파티원을 고르지 않았으면 빈 목록 */
+  solos: Solo[];
+  /** 추천 목록의 '혼자 바꿀 때'에서 보는 사람: null = 나, 숫자 = 파티원의 우리 팀 슬롯 번호. 저장하지 않음 */
+  soloTab: number | null;
   /** 내 카드와 운영법 패널에 보이는 영웅 */
   focus: Eval | null;
   showAll: boolean;
@@ -55,6 +59,8 @@ export const ctx: Ctx = {
   visible: [],
   field: null,
   party: null,
+  solos: [],
+  soloTab: null,
   focus: null,
   showAll: false,
   rkOpen: false,

@@ -1,22 +1,60 @@
 // 추천 순위 목록. 내 카드를 누르면 열리는 추천 목록(PLAN 16장) 안에 있습니다. 줄 모양은 프로토타입과 같고 아바타를 더했습니다.
-// 상대가 없을 때(시작 픽)는 제목만 바뀝니다. 파티를 고르면 위에 조합 추천이 있어서 '나만 바꿀 때' 제목을 붙입니다.
+// 상대가 없을 때(시작 픽)는 제목만 바뀝니다. 파티를 고르면 위에 조합 추천이 있고, 그 아래 '혼자 바꿀 때'에서
+// 나와 파티원 중 한 사람을 골라 그 사람만 바꿀 때의 순위를 봅니다(PLAN 21장).
 import { ctx } from '../ctx.ts';
 import { ROLE } from '../core/ko.ts';
-import type { Eval } from '../types.ts';
+import type { Eval, Solo } from '../types.ts';
 import { avatar } from './art.ts';
-import { $, chipsHTML, esc, tierB } from './dom.ts';
+import { $, chipsHTML, esc, icon, nm, tierB } from './dom.ts';
+
+/** 처음에 보이는 줄 수 */
+const TOP = 8;
 
 export function renderList(f: Eval | null): void {
-  const { S, d, visible, showAll } = ctx;
+  const { S } = ctx;
   $('#lTitle').textContent = `${ctx.field ? '시작 픽 추천' : '추천 순위'} · ${ROLE[S.role]}`;
-  $('#rTitle').hidden = !ctx.party;
   $<HTMLInputElement>('#poolOnly').checked = S.poolOnly;
+  const solo = ctx.solos.find(x => x.slot === ctx.soloTab);
+  renderSoloHead(solo, f);
+  if (solo) renderMate(solo);
+  else renderMine(f);
+}
+
+function moreBtn(total: number): void {
+  const more = $('#more');
+  more.hidden = total <= TOP;
+  more.textContent = ctx.showAll ? `상위 ${TOP}명만 보기` : `전체 ${total}명 보기`;
+}
+
+/** '혼자 바꿀 때' 제목, 나 · 파티원 버튼, 설명. 파티를 고르지 않았으면 감춤 */
+function renderSoloHead(solo: Solo | undefined, f: Eval | null): void {
+  const { S, d, solos } = ctx;
+  $('#solo').hidden = !solos.length;
+  if (!solos.length) return;
+  $('#soloSeg').innerHTML =
+    `<button type="button" data-solo="me" aria-pressed="${!solo}">${icon(S.role)}<span>나</span></button>` +
+    solos
+      .map(x => {
+        const who = x.cur ? nm(x.cur) : `${ROLE[x.role]} 슬롯`;
+        return `<button type="button" data-solo="${x.slot}" aria-pressed="${x === solo}" aria-label="파티원 ${ROLE[x.role]} ${who}">${icon(x.role)}<span>${who}</span></button>`;
+      })
+      .join('');
+  const keep = `${f ? `나(${d.by[f.id].name})와 ` : ''}다른 아군은 그대로예요.`;
+  $('#soloNote').textContent = !solo
+    ? '파티원은 지금 영웅 그대로 두고 나만 바꿀 때예요.'
+    : `${solo.cur ? `${d.by[solo.cur].name}만 바꿀 때` : `비어 있는 ${ROLE[solo.role]} 슬롯에 넣을 때`} 그 파티원의 점수예요. ${keep} 누르면 그 슬롯에 넣어요.` +
+      (S.poolOnly ? ' 주력 영웅 필터는 나에게만 적용돼요.' : '');
+}
+
+/** 내 순위: 누르면 내 픽, 별은 주력 영웅 */
+function renderMine(f: Eval | null): void {
+  const { S, d, visible, showAll } = ctx;
   if (!visible.length) {
     $('#rank').innerHTML = `<li class="empty">${S.poolOnly ? '주력 영웅으로 표시한 ' + ROLE[S.role] + ' 영웅이 없습니다. 필터를 끄고 별을 눌러 추가하세요.' : '추천할 영웅이 없습니다.'}</li>`;
     $('#more').hidden = true;
     return;
   }
-  const rows = showAll ? visible : visible.slice(0, 8);
+  const rows = showAll ? visible : visible.slice(0, TOP);
   $('#rank').innerHTML = rows
     .map(r => {
       const h = d.by[r.id];
@@ -31,7 +69,39 @@ export function renderList(f: Eval | null): void {
     </button><button class="star" data-star="${r.id}" aria-pressed="${on}" aria-label="${esc(h.name)} 주력 영웅 ${on ? '해제' : '표시'}"><svg aria-hidden="true"><use href="#i-star"/></svg></button></li>`;
     })
     .join('');
-  const more = $('#more');
-  more.hidden = visible.length <= 8;
-  more.textContent = showAll ? '상위 8명만 보기' : `전체 ${visible.length}명 보기`;
+  moreBtn(visible.length);
+}
+
+/** 파티원 한 사람의 순위: 지금 영웅은 '지금' 표시, 다른 영웅은 지금보다 몇 점인지. 누르면 그 파티원 슬롯에 넣음 */
+function renderMate(x: Solo): void {
+  const { d, showAll } = ctx;
+  if (!x.ranking.length) {
+    $('#rank').innerHTML = `<li class="empty">넣을 수 있는 ${ROLE[x.role]} 영웅이 없습니다. 밴 목록을 확인하세요.</li>`;
+    $('#more').hidden = true;
+    return;
+  }
+  const cur = x.ranking.find(r => r.id === x.cur) ?? null;
+  let rows = showAll ? x.ranking : x.ranking.slice(0, TOP);
+  // 지금 영웅이 위쪽 줄에 없으면 맨 아래에 붙여서 비교할 수 있게
+  if (cur && !rows.includes(cur)) rows = [...rows, cur];
+  $('#rank').innerHTML = rows
+    .map(r => {
+      const h = d.by[r.id];
+      const st = r.det.st;
+      const now = r === cur;
+      const gain = cur && !now ? r.score - cur.score : null;
+      const diff =
+        gain === null
+          ? ''
+          : `<span class="chip ${gain > 0 ? 'p1' : gain < 0 ? 'n1' : 'z0'}">${gain ? `지금보다 ${gain > 0 ? '+' : '−'}${Math.abs(gain)}` : '지금과 같은 점수'}</span>`;
+      const body = `<span class="no">${r.rank}</span>${avatar(r.id)}
+      <span class="who"><b>${esc(h.name)}</b>${now ? '<span class="mtag">지금</span>' : ''}${tierB('시즌', h.tier)}${st ? tierB('맵', st[0]) : ''}</span>
+      <span class="bar"><i style="width:${r.score}%"></i></span><span class="sc">${r.score}</span>
+      <span class="why">${diff}${chipsHTML(r, 3)}</span>`;
+      if (now) return `<li class="row sel"><div class="rb" aria-current="true">${body}</div></li>`;
+      const label = `${esc(h.name)} ${r.score}점${gain === null ? '' : gain ? `, 지금보다 ${gain > 0 ? gain + '점 높음' : -gain + '점 낮음'}` : ', 지금과 같은 점수'}, ${ROLE[x.role]} 파티원 슬롯에 넣기`;
+      return `<li class="row"><button class="rb" data-mate="${x.slot}" data-mhero="${r.id}" aria-label="${label}">${body}</button></li>`;
+    })
+    .join('');
+  moreBtn(x.ranking.length);
 }
