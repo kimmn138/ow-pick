@@ -167,3 +167,17 @@ dialog.pk::backdrop{background:rgba(8,12,20,.55)}
 .pkf{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
+
+/* 여기부터는 프로토타입에 없던 것입니다. */
+/* 티어 선택 상자: 접힌 모습은 맵 선택 상자와 같게 */
+.tsel summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px 0 10px;font-size:16px;cursor:pointer;list-style:none}
+.tsel summary::-webkit-details-marker{display:none}
+.tsel summary::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.75}
+.tsel[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.tsel.busy summary{color:var(--mute)}
+.tsel fieldset{margin:6px 0 0;padding:6px;border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:2px 8px}
+.tsel label{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px;border-radius:8px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer}
+.tsel label:first-child{grid-column:1/-1}
+.tsel label:hover{background:var(--card)}
+.tsel input{width:20px;height:20px;margin:0;accent-color:var(--org)}
+.basis{margin:6px 0 0}

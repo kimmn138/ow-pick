@@ -5,25 +5,37 @@ import { ctx } from './ctx.ts';
 import { EXAMPLE, norm } from './core/state.ts';
 import { normTiers } from './core/stats.ts';
 import { loadBase, loadStats } from './data/load.ts';
-import { $, esc } from './ui/dom.ts';
+import type { RankTier, TierStats } from './types.ts';
+import { $, esc, toast } from './ui/dom.ts';
 import { renderStamp } from './ui/stamp.ts';
+import { initTierBox } from './ui/tier.ts';
 import { renderWeights } from './ui/weights.ts';
 
+/** 저장된 티어의 통계. 받지 못하면 '전체 유저'로 (저장된 티어 파일이 없어졌을 때 등) */
+async function firstStats(saved: RankTier[]): Promise<{ tiers: RankTier[]; stats: TierStats[]; fellBack: boolean }> {
+  try {
+    return { tiers: saved, stats: await Promise.all(saved.map(loadStats)), fellBack: false };
+  } catch (err) {
+    if (saved.length === 1 && saved[0] === 'All') throw err;
+    return { tiers: ['All'], stats: [await loadStats('All')], fellBack: true };
+  }
+}
+
 async function boot(): Promise<void> {
+  initTierBox();
   bindEvents();
   const saved = loadSaved();
-  const tiers = normTiers((saved as { tiers?: unknown } | null)?.tiers);
   let base;
-  let stats;
+  let first;
   try {
-    [base, stats] = await Promise.all([loadBase(), Promise.all(tiers.map(loadStats))]);
+    [base, first] = await Promise.all([loadBase(), firstStats(normTiers((saved as { tiers?: unknown } | null)?.tiers))]);
   } catch (err) {
     $('#focus').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요. (${esc((err as Error).message)})</p>`;
     return;
   }
   ctx.meta = base.meta;
   ctx.base = { heroes: base.heroes, maps: base.maps };
-  applyStats(tiers, stats);
+  applyStats(first.tiers, first.stats);
   const maps = base.maps;
   const modes = [...new Set(maps.map(m => m.mode))];
   $('#mapSel').innerHTML =
@@ -38,10 +50,12 @@ async function boot(): Promise<void> {
       )
       .join('');
   ctx.S = norm(saved || structuredClone(EXAMPLE), ctx.d);
+  ctx.S.tiers = [...ctx.statsTiers];
   renderStamp();
   renderWeights();
   render();
   ctx.ready = true;
+  if (first.fellBack) toast('고른 티어의 통계를 불러오지 못해 전체 유저로 보여 줘요');
 }
 
 void boot();

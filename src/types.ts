@@ -65,6 +65,9 @@ export interface TierStats {
   maps: Record<string, Record<HeroId, MapStat>>;
 }
 
+/** 통계 표 두 가지. 티어 파일 하나, 또는 여러 티어를 합친 것 */
+export type StatTables = Pick<TierStats, 'overall' | 'maps'>;
+
 /** 브라우저에서 기본 데이터와 통계를 합친 모양 = 프로토타입 heroes.json 한 줄 */
 export interface Hero extends HeroBase {
   tier: Grade;

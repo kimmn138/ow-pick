@@ -1,9 +1,11 @@
-// 운영법 패널: 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업입니다.
+// 운영법 패널: 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업에
+// 통계 기준 줄(지역 · 모드 · 티어)을 더했습니다.
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, W_LABEL, f1, fmt, josa } from '../core/ko.ts';
 import { pairVal, rate, sideRecs } from '../core/score.ts';
 import type { Eval, HeroId, MapStat, WeightKey } from '../types.ts';
 import { $, esc, lastName, names, nm, tierB } from './dom.ts';
+import { statsBasis } from './stamp.ts';
 
 const OWC = 'https://scarf005.github.io/owc/';
 
@@ -140,7 +142,7 @@ export function renderPanel(f: Eval | null): void {
     <tr><td>픽률</td><td>${f1(h.pick)}%</td>${mc(s => `${f1(s[5])}%`)}</tr>
     <tr><td>밴률</td><td>${f1(h.ban)}%</td>${mc(s => `${f1(s[6])}%`)}</tr>
     ${m ? `<tr><td>맵 적합도</td><td>–</td>${mc(s => f1(s[3]))}</tr>` : ''}
-  </tbody></table></div>`;
+  </tbody></table></div><p class="fine basis">${esc(statsBasis())} 기준</p>`;
   if (m) {
     const recs = sideRecs(m, S.side);
     const sideTxt = m.sym ? '' : S.side === 'atk' ? ' 공격' : ' 수비';

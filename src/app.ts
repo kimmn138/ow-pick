@@ -2,13 +2,16 @@
 import { type Team, ctx } from './ctx.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
 import { DEF_W, EXAMPLE, KEY, norm, remapAllies, summary } from './core/state.ts';
-import { withStats } from './core/stats.ts';
+import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
+import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
 import { renderBoard } from './ui/board.ts';
 import { $, toast } from './ui/dom.ts';
 import { renderList } from './ui/list.ts';
 import { renderPanel } from './ui/panel.ts';
 import { closePicker, openPicker, pickerList } from './ui/picker.ts';
+import { renderStamp } from './ui/stamp.ts';
+import { closeTierBox, renderTierBox } from './ui/tier.ts';
 import { renderWeights } from './ui/weights.ts';
 
 export function save(): void {
@@ -28,11 +31,37 @@ export function loadSaved(): unknown {
   }
 }
 
-/** 고른 티어의 통계를 기본 데이터에 붙여 점수 계산용 데이터로 */
+/** 고른 티어의 통계(여러 개면 합친 것)를 기본 데이터에 붙여 점수 계산용 데이터로 */
 export function applyStats(tiers: RankTier[], list: TierStats[]): void {
-  const merged = withStats(ctx.base.heroes, ctx.base.maps, list[0]);
+  const merged = withStats(ctx.base.heroes, ctx.base.maps, mergeTiers(list));
   ctx.d = indexData(merged.heroes, merged.maps);
-  ctx.statsTiers = tiers;
+  ctx.statsTiers = [...tiers];
+}
+
+let statsReq = 0;
+
+/** 상태의 티어와 화면에 반영된 티어가 다르면 통계를 받아 다시 그림.
+ *  받는 동안은 이전 결과를 그대로 보여 주고, 그사이 티어를 또 바꾸면 마지막 것만 반영.
+ *  받지 못하면 반영된 티어로 되돌림 */
+export async function syncStats(): Promise<void> {
+  const req = ++statsReq;
+  const want = [...ctx.S.tiers];
+  if (sameTiers(want, ctx.statsTiers)) return;
+  try {
+    const list = await Promise.all(want.map(loadStats));
+    if (req !== statsReq) return;
+    applyStats(want, list);
+    renderStamp();
+    render();
+  } catch {
+    if (req !== statsReq) return;
+    ctx.S.tiers = [...ctx.statsTiers];
+    // 되돌린 상태가 바로 전 기록과 같으면 그 기록은 지움 (되돌리기를 눌러도 바뀌는 게 없으므로)
+    if (ctx.hist.at(-1) === JSON.stringify(ctx.S)) ctx.hist.pop();
+    save();
+    render();
+    toast('통계를 불러오지 못했어요');
+  }
 }
 
 export function render(): void {
@@ -44,6 +73,7 @@ export function render(): void {
   renderBoard(f);
   renderList(f);
   renderPanel(f);
+  renderTierBox();
   $<HTMLButtonElement>('#undo').disabled = !ctx.hist.length;
 }
 
@@ -72,7 +102,7 @@ function choose(id: HeroId): void {
 }
 
 async function copySummary(): Promise<void> {
-  const t = summary(ctx.S, ctx.d, ctx.visible);
+  const t = summary(ctx.S, ctx.d, ctx.visible, ctx.statsTiers);
   try {
     await navigator.clipboard.writeText(t);
     toast('조합을 복사했어요');
@@ -173,6 +203,7 @@ export function bindEvents(): void {
           save();
           render();
           renderWeights();
+          void syncStats();
         }
         break;
       case 'ex':
@@ -235,6 +266,24 @@ export function bindEvents(): void {
     $('#o-' + k).textContent = t.value;
     save();
     render();
+  });
+  $('#tierSet').addEventListener('change', e => {
+    const next = toggleTier(ctx.S.tiers, (e.target as HTMLInputElement).value as RankTier);
+    // 준비 전이거나 바뀌는 게 없으면(예: '전체 유저'만 고른 채 그것을 끔) 체크 표시만 상태대로 되돌림
+    if (!ctx.ready || sameTiers(next, ctx.S.tiers)) {
+      renderTierBox();
+      return;
+    }
+    mutate(() => {
+      ctx.S.tiers = next;
+    }, true);
+    void syncStats();
+  });
+  $('#tsel').addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeTierBox(true);
+  });
+  document.addEventListener('click', e => {
+    if (!$('#tsel').contains(e.target as Node)) closeTierBox();
   });
   $('#pkQ').addEventListener('input', pickerList);
   $('#pkQ').addEventListener('keydown', e => {
