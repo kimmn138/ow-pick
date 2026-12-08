@@ -1,20 +1,15 @@
-// 영웅 선택 창 (이름·초성·영문 검색). 프로토타입과 같은 마크업에 아바타를 더했습니다. 고른 뒤의 상태 변경은 app.ts의 choose()가 합니다.
+// 영웅 선택 창 (이름·초성·영문 검색, core/search.ts). 프로토타입과 같은 마크업에 아바타를 더했습니다. 고른 뒤의 상태 변경은 app.ts의 choose()가 합니다.
 // 우리 팀·상대 팀 슬롯은 그 슬롯 역할 영웅만 보여 줍니다(한 팀은 탱커 1 · 딜러 2 · 지원 2, PLAN 16장). 역할 탭은 밴할 때만.
 import { type Team, ctx } from '../ctx.ts';
-import { ROLE, cho, f1, josa } from '../core/ko.ts';
+import { ROLE, f1, josa } from '../core/ko.ts';
+import { fold, heroNames, namesScore } from '../core/search.ts';
 import { SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Hero, Role } from '../types.ts';
 import { avatar } from './art.ts';
 import { $, $$, esc } from './dom.ts';
 
-function hit(h: Hero, q: string): boolean {
-  q = q.toLowerCase().replace(/[\s.:\-]/g, '');
-  if (!q) return true;
-  const n = h.name.toLowerCase().replace(/[\s.:\-]/g, '');
-  const en = h.en.toLowerCase().replace(/[\s.:\-]/g, '');
-  if (n.includes(q) || en.includes(q) || h.id.replace(/-/g, '').includes(q)) return true;
-  return /^[ㄱ-ㅎ]+$/.test(q) && cho(n).includes(q);
-}
+/** 검색어에 맞는지 (core/search.ts: 이름 · 초성 · 영문, 치는 중인 글자와 겹자음도). 목록 순서는 그대로 */
+const hit = (h: Hero, q: string): boolean => !fold(q) || namesScore(heroNames(h), q) > 0;
 
 export function pickerList(): void {
   const { S, d, pick } = ctx;
