@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오버워치 픽 추천기</title>
+<meta name="claude:search" content="오버워치 픽 추천기. 맵과 내 역할, 우리 팀과 상대 팀 영웅을 고르면 상성, 현재 시즌 메타, 맵 적합도, 아군 시너지를 합산해 지금 고를 영웅을 순위로 추천하고 게임 플랜, 상대별 상성과 상대법 원문 링크 같은 운영법을 보여준다. 위쪽은 파랑 팀과 빨강 팀이 마주 보는 e스포츠 밴픽 화면 같은 보드이고, 아래는 추천 순위와 운영법 패널이다. 카운터픽 추천, 조합 분석기, 밴픽 도우미.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* VOICE everyday hobby tool with a little broadcast energy, plain words
+   IDEA an esports draft screen: blue team and red team face each other across the map, our pick revealed in the middle
+   PICTURE the draft board band: team slots on blue and red fields split by a slanted seam, the live top pick card large at the seam
+   COLOUR white ground (night #0d1015), ally blue #1b5cf0, enemy red #e2322c, pick orange #ff7a00 as the one accent
+   TYPE Black Han Sans for names and numbers + Pretendard for text
+   LAYOUT laptop: title row, board (allies | pick card | enemies), then ranked list left and sticky 운영법 panel right; phone: title, pick card, enemies, allies, list, panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1015);--ink:light-dark(#121722,#e8ecf2);--mute:light-dark(#596374,#9aa4b2);--line:light-dark(#e2e6ed,#262c36);--card:light-dark(#f3f5f8,#161b23);--blue:#1b5cf0;--blue2:light-dark(#e5edff,#16274f);--bt:light-dark(#1747b8,#a9c2ff);--red:#e2322c;--red2:light-dark(#ffe8e6,#3b1715);--rt:light-dark(#b42318,#ffb1aa);--org:#ff7a00;--org2:light-dark(#fff0e0,#3a2510);--ot:light-dark(#a84a00,#ffc285)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+.disp{font-family:"Black Han Sans","Pretendard Variable",sans-serif;font-weight:400;letter-spacing:-.01em}
+.band{padding-block:clamp(18px,3vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn:hover:not(:disabled){border-color:var(--ink)}.btn:disabled{opacity:.4;cursor:default}
+.chip{display:inline-block;font-size:13px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;line-height:1.4}
+.p2{background:var(--blue);color:#fff}.p1{background:var(--blue2);color:var(--bt)}.z0{background:var(--card);color:var(--mute)}.n1{background:var(--red2);color:var(--rt)}.n2{background:var(--red);color:#fff}.o1{background:var(--org2);color:var(--ot)}
+.fine{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="r-tank" viewBox="0 0 24 24"><path d="M12 2.5 20 5.5v6c0 5-3.4 8.9-8 10.5-4.6-1.6-8-5.5-8-10.5v-6z"/></symbol>
+<symbol id="r-damage" viewBox="0 0 24 24"><path d="M11 1.5h2v5h-2zM11 17.5h2v5h-2zM1.5 11h5v2h-5zM17.5 11h5v2h-5z"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="1.8"/></symbol>
+<symbol id="r-support" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+</svg>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.top h1{font-size:clamp(30px,4.2vw,46px);line-height:1.05;margin:0}
+.stamp{color:var(--mute);font-size:14px;margin:6px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:600px){.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px}.acts .btn{padding:0 4px;font-size:14px}}
+</style>
+<header class="band" style="padding-bottom:16px"><div class="wrap top">
+  <div>
+    <h1 class="disp">오버워치 픽 추천기</h1>
+    <p class="stamp" id="stamp">상성·운영법 나무위키 (2026-12-06 수집) · 통계 OW ATHENA S5 Mid, Americas 경쟁전</p>
+  </div>
+  <div class="acts">
+    <button class="btn" id="undo" disabled>되돌리기</button>
+    <button class="btn" id="ex">예시 조합</button>
+    <button class="btn" id="clr">모두 비우기</button>
+    <button class="btn" id="copy">조합 복사</button>
+  </div>
+</div></header>
+
+<style>
+.board{color:#fff;padding-block:clamp(16px,2.6vw,32px)}
+@media(min-width:900px){.board{background:linear-gradient(100deg,var(--blue) 0 50%,var(--red) 50% 100%)}}
+.bgrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(330px,1.2fr) minmax(0,1fr);align-items:start}
+.team{border-radius:16px;padding:14px}
+.team.al{background:var(--blue)}.team.en{background:var(--red)}
+@media(min-width:900px){.team{background:none!important;padding:6px 0}}
+.team h2{font-size:26px;line-height:1.1;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.team h2 small{font:600 14px/1.2 "Pretendard Variable",sans-serif;opacity:.9}
+.slots{display:grid;gap:8px}
+.slot{display:flex;gap:6px}
+.sb{flex:1;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border-radius:12px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;text-align:left}
+.sb:hover{background:rgba(255,255,255,.24)}
+.slot.empty .sb{border-style:dashed;background:transparent;color:rgba(255,255,255,.9);font-weight:500}
+.sb .nm{flex:1;font-weight:700;font-size:17px;line-height:1.25}
+.ri{width:20px;height:20px;flex:none;fill:currentColor}
+.mk{font-size:13px;font-weight:800;padding:2px 9px;border-radius:999px;background:#fff;color:#5b6575;white-space:nowrap}
+.mk.p1,.mk.p2{color:#1747b8}.mk.n1,.mk.n2{color:#c0221b}.mk.p2,.mk.n2{box-shadow:inset 0 0 0 2px currentColor}
+.rm{width:44px;flex:none;border-radius:12px;border:2px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-size:22px;line-height:1}
+.rm:hover{background:rgba(255,255,255,.2)}
+.exn{font-size:14px;margin:10px 0 0;opacity:.9}
+.pc{background:var(--bg);color:var(--ink);border-radius:20px;padding:18px;box-shadow:0 12px 32px rgba(5,10,30,.22)}
+.ctl{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.ctl .full{grid-column:1/-1}
+.ctl label{font-size:14px;font-weight:600;color:var(--mute)}
+.ctl select{min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:44px;border:0;background:var(--card);font-weight:600;padding:0 6px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:disabled{opacity:.45;cursor:default}
+.focus{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.lab{margin:0;color:var(--mute);font-size:14px;font-weight:600}
+.fh{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:2px 0 8px}
+.fname{font-size:clamp(36px,4.4vw,52px);line-height:1.05;margin:0}
+.fs{margin:0;white-space:nowrap}.fs b{font:400 clamp(40px,5vw,58px)/1 "Black Han Sans",sans-serif;color:var(--org)}.fs small{font-size:15px;color:var(--mute);margin-left:2px}
+.badges{display:flex;flex-wrap:wrap;gap:6px}
+.tier{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;padding:2px 3px 2px 8px;border-radius:7px;background:var(--card);color:var(--mute);white-space:nowrap}
+.tier i{font-style:normal;color:#fff;background:#8792a2;border-radius:5px;padding:0 6px;min-width:22px;text-align:center}
+.t-OPS i{background:#c2255c}.t-S i{background:#f76707}.t-A i{background:#e8a200}.t-B i{background:#1c7ed6}.t-C i{background:#6b7686}.t-D i{background:#a3abb7}
+.next{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.fbtn{margin-top:12px;width:100%;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bans,.weak{margin-top:14px;border-top:1px solid rgba(255,255,255,.35);padding-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bans .lab,.weak .lab{color:#fff;opacity:.92;margin-right:4px}
+.weak .lab{flex-basis:100%}
+.bchip{display:inline-flex;align-items:center;gap:2px;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:0 0 0 12px;font-size:14px;font-weight:700;background:rgba(255,255,255,.14);min-height:36px}
+.bchip button{border:0;background:none;width:36px;height:36px;border-radius:999px;font-size:18px;color:#fff}
+.addb{min-height:36px;border-radius:999px;border:1px dashed rgba(255,255,255,.75);background:none;padding:0 12px;font-size:14px;font-weight:700;color:#fff}
+.wk{display:inline-flex;align-items:center;gap:6px;background:#fff;color:#121722;border-radius:999px;padding:5px 11px 5px 9px;font-size:14px;font-weight:700;white-space:nowrap}
+.wk .ri{width:15px;height:15px;color:#6b7686}.wk em{font-style:normal;color:#1747b8;font-variant-numeric:tabular-nums}
+.weak .wn{font-size:14px;opacity:.9;margin:0}
+@media(max-width:899px){.bgrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pc{grid-column:1/-1;order:-1}}
+@media(max-width:600px){.bgrid{grid-template-columns:minmax(0,1fr)}.team.en{order:0}.team.al{order:1}.pc{padding:14px}}
+</style>
+<section class="band board" aria-label="조합 입력 보드"><div class="wrap bgrid">
+  <section class="team al">
+    <h2 class="disp">우리 팀 <small id="meRole">나: 딜러</small></h2>
+    <div class="slots" id="alS"></div>
+    <div class="bans" id="bans"></div>
+    <p class="exn" id="exn">예시 조합입니다. 슬롯을 눌러 실제 조합으로 바꾸세요.</p>
+  </section>
+  <section class="pc">
+    <div class="ctl">
+      <div class="full"><label for="mapSel">맵</label><select id="mapSel"></select></div>
+      <div><span class="lab" id="sideLab">공수</span><div class="seg" id="sideSeg"><button data-side="atk" aria-pressed="true">공격</button><button data-side="def" aria-pressed="false">수비</button></div></div>
+      <div><span class="lab">내 역할</span><div class="seg" id="roleSeg"><button data-role="tank" aria-pressed="false">탱커</button><button data-role="damage" aria-pressed="true">딜러</button><button data-role="support" aria-pressed="false">지원</button></div></div>
+    </div>
+    <div class="focus" id="focus"><p class="lab">데이터 불러오는 중…</p></div>
+  </section>
+  <section class="team en">
+    <h2 class="disp">상대 팀 <small id="enCnt"></small></h2>
+    <div class="slots" id="enS"></div>
+    <div class="weak" id="weak"></div>
+  </section>
+</div></section>
+
+<style>
+.rgrid{display:grid;gap:24px;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:start}
+@media(max-width:899px){.rgrid{grid-template-columns:minmax(0,1fr)}}
+.lhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.lhead h2{font-size:24px;margin:0}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--org)}
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.row{display:flex;gap:6px}
+.rb{flex:1;display:grid;grid-template-columns:30px minmax(0,1fr) minmax(56px,110px) 34px;align-items:center;gap:6px 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);text-align:left}
+.rb:hover{border-color:var(--mute)}
+.row.sel .rb{border-color:var(--org);box-shadow:inset 0 0 0 1px var(--org)}
+.no{font:400 20px/1 "Black Han Sans",sans-serif;color:var(--mute);text-align:center}
+.row:first-child .no{color:var(--org)}
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.who b{font-size:17px;line-height:1.25}
+.bar{height:8px;border-radius:99px;background:var(--card);overflow:hidden}.bar i{display:block;height:100%;background:var(--blue);border-radius:99px}
+.row:first-child .bar i{background:var(--org)}
+.sc{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.why{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px}
+.star{width:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--line)}
+.star svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}
+.star[aria-pressed=true]{color:var(--org);border-color:var(--org)}
+.more{margin-top:10px;width:100%}
+.empty{padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--mute)}
+.how{margin-top:20px;border:1px solid var(--line);border-radius:14px;padding:0 16px}
+.how summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.how p{margin:0 0 12px;font-size:15px}
+.w{display:grid;grid-template-columns:56px minmax(0,1fr) 44px;align-items:center;gap:10px;min-height:44px}
+.w label{font-weight:600;font-size:15px}.w output{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.w input{width:100%;accent-color:var(--org);height:28px}
+</style>
+<section class="band" style="padding-top:clamp(20px,3vw,32px)"><div class="wrap rgrid">
+  <div>
+    <div class="lhead">
+      <h2 class="disp" id="lTitle">추천 순위</h2>
+      <label class="chk"><input type="checkbox" id="poolOnly"> 주력 영웅만 보기</label>
+    </div>
+    <ol class="rank" id="rank"></ol>
+    <button class="btn more" id="more" hidden>전체 보기</button>
+    <p class="fine" style="margin:8px 0 0">별을 누르면 주력 영웅으로 저장됩니다. 이 브라우저에만 저장돼요.</p>
+    <details class="how" id="how">
+      <summary>점수는 이렇게 매깁니다 · 가중치 조절</summary>
+      <p>심사위원 네 명이 각자 점수를 매긴다고 생각하면 쉽습니다. 상성(상대 조합과의 궁합), 메타(이번 시즌 성적), 맵(이 맵에서의 성적), 시너지(우리 팀과의 궁합)가 −2~+2 사이로 채점하고, 가중치는 각 심사위원의 발언권입니다. 입력이 없는 항목은 자동으로 빠집니다.</p>
+      <div id="wbox"></div>
+      <p class="fine">상성: 내 영웅 문서와 상대 영웅 문서의 상성 평가(매우 유리 +2 ~ 매우 불리 −2)를 평균. 메타: OW ATHENA 메타 점수, 맵을 고르면 그 맵 기준. 맵: OW ATHENA 맵 적합도(Fit)에 나무위키 맵 추천 픽이면 가산. 시너지: 양쪽 영웅 문서의 시너지 평가 평균.</p>
+      <p><button class="btn" id="wReset">기본값 40 · 25 · 20 · 15</button></p>
+    </details>
+  </div>
+  <article class="panel" id="panel" aria-live="polite"></article>
+</div></section>
+
+<style>
+.panel{border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.4vw,26px);background:var(--bg);scroll-margin-top:12px}
+@media(min-width:900px){.panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.ph{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.ph h2{font-size:clamp(32px,4vw,46px);line-height:1.05;margin:2px 0 6px}
+.big{font:400 clamp(44px,6vw,62px)/1 "Black Han Sans",sans-serif;color:var(--org);white-space:nowrap}.big small{font:600 15px/1 "Pretendard Variable",sans-serif;color:var(--mute)}
+.brk{display:grid;gap:10px;margin:18px 0 4px}
+.brow{display:grid;grid-template-columns:52px minmax(0,1fr) 46px;gap:4px 10px;align-items:center;font-size:15px}
+.brow>span:first-child{font-weight:700}
+.dv{display:grid;grid-template-columns:1fr 1fr;height:12px;background:var(--card);border-radius:99px;overflow:hidden;position:relative}
+.dv::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--mute);opacity:.5}
+.dv .ng{justify-self:end;background:var(--red);height:100%}.dv .ps{background:var(--blue);height:100%}
+.brow b{text-align:right;font-variant-numeric:tabular-nums}
+.brow small{grid-column:2/-1;color:var(--mute);font-size:13px}
+.brow.off{opacity:.55}
+.panel h3{font-size:19px;margin:26px 0 10px}
+.plan{margin:0;padding-left:20px;display:grid;gap:8px}
+.plan li::marker{color:var(--org)}
+.mul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.mul li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 12px;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 12px}
+.mt b{display:block;font-size:17px;line-height:1.3}.mt small{display:block;color:var(--mute);font-size:13px}
+.rd{white-space:nowrap;font-weight:700;font-size:15px;color:var(--bt);min-height:44px;display:inline-flex;align-items:center;padding:0 8px;border-radius:8px;text-decoration:none}
+.rd:hover{background:var(--blue2)}
+@media(max-width:600px){.mul li{grid-template-columns:auto minmax(0,1fr)}.rd{grid-column:2;min-height:36px;padding:0}}
+mark{background:var(--org2);color:var(--ot);padding:0 4px;border-radius:4px;font-weight:700}
+.scroll{overflow-x:auto}
+table.st{width:100%;border-collapse:collapse;font-size:15px}
+.st th,.st td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st th:first-child,.st td:first-child{text-align:left}
+.st thead th{color:var(--mute);font-size:14px;font-weight:600}
+.recs{font-size:15px;margin:10px 0 0}
+.links{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:15px;margin:18px 0 0}
+.links a{color:var(--bt);font-weight:600}
+</style>
+
+<style>
+.foot{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.foot p{margin:0 0 8px;max-width:980px}
+.foot a{color:inherit}
+</style>
+<footer class="band foot"><div class="wrap">
+  <p>상성·시너지 평가와 맵 추천 픽(메모 포함): <a href="https://namu.wiki">나무위키</a> 각 영웅·맵 문서 기여자, <a href="https://creativecommons.org/licenses/by-nc-sa/2.0/kr/">CC BY-NC-SA 2.0 KR</a>. <a href="https://github.com/scarf005/owc">scarf005/owc</a>가 수집한 2026-12-06 데이터 릴리스를 썼고, 상대법·궁합 본문은 <a href="https://scarf005.github.io/owc/">OWC 상성 선택기</a>에서 원문으로 열립니다. 나무위키 평가는 패치 이전 내용이 섞여 있을 수 있어요.</p>
+  <p>시즌 통계(메타 점수, 티어, 승률, 픽률, 밴률, 맵 적합도): <a href="https://www.ow-athena.com/ko">OW ATHENA</a>, S5 Mid · Americas · 경쟁전 기준, 2026-12-08 수집.</p>
+  <p>비공식 팬 도구입니다. Overwatch와 영웅 이름은 Blizzard Entertainment의 상표입니다. 비영리 개인 용도로만 쓰세요.</p>
+</div></footer>
+
+<style>
+dialog.pk{width:min(720px,calc(100vw - 24px));max-height:min(88vh,780px);border:0;border-radius:18px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 24px 64px rgba(0,0,0,.4)}
+dialog.pk::backdrop{background:rgba(8,12,20,.55)}
+.pkh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px 18px;border-bottom:1px solid var(--line)}
+.pkh h3{margin:0;font-size:20px}
+.pkx{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:22px}
+.pkb{padding:12px 16px 16px;display:grid;gap:10px}
+#pkQ{min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.pkg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:min(52vh,460px);overflow:auto;padding:2px}
+.hb{min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--bg);display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:8px;padding:6px 10px;text-align:left}
+.hb:hover:not(:disabled){border-color:var(--ink)}
+.hb .ri{width:16px;height:16px;color:var(--mute)}
+.hb b{font-size:15px;line-height:1.25}
+.hb small{display:block;color:var(--mute);font-size:13px;font-weight:500}
+.hb:disabled{opacity:.35;cursor:default}
+.hb.cur{border-color:var(--org);box-shadow:inset 0 0 0 1px var(--org)}
+.pkf{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+<dialog class="pk" id="pk" aria-labelledby="pkT">
+  <div class="pkh"><h3 id="pkT">영웅 선택</h3><button class="pkx" id="pkX" aria-label="닫기">×</button></div>
+  <div class="pkb">
+    <input id="pkQ" type="search" placeholder="이름·초성·영문 검색 (예: ㅈㅋㅋ, genji)" autocomplete="off" aria-label="영웅 검색">
+    <div class="seg" id="pkR"><button data-r="all">전체</button><button data-r="tank">탱커</button><button data-r="damage">딜러</button><button data-r="support">지원</button></div>
+    <div class="pkg" id="pkG"></div>
+    <div class="pkf"><span class="fine" id="pkN"></span><button class="btn" id="pkClear">이 슬롯 비우기</button></div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<textarea id="cpy" aria-label="복사할 내용" style="position:fixed;left:-9999px;top:0" readonly></textarea>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ROLE = {tank:'탱커', damage:'딜러', support:'지원'};
+const SLOT_ROLES = ['tank','damage','damage','support','support'];
+const DIG = {'0':-2,'1':-1,'2':0,'3':1,'4':2};
+const MU_L = v => v >= 1.5 ? '매우 유리' : v >= .5 ? '유리' : v > -.5 ? '보통' : v > -1.5 ? '불리' : '매우 불리';
+const SY_L = v => v >= 1.5 ? '매우 좋음' : v >= .5 ? '좋음' : v > -.5 ? '보통' : v > -1.5 ? '나쁨' : '매우 나쁨';
+const CL = v => v >= 1.5 ? 'p2' : v >= .5 ? 'p1' : v > -.5 ? 'z0' : v > -1.5 ? 'n1' : 'n2';
+const DEF_W = {counter:40, meta:25, map:20, syn:15};
+const W_LABEL = {counter:'상성', meta:'메타', map:'맵', syn:'시너지'};
+const EXAMPLE = {map:'남극-반도', side:'atk', role:'damage', allies:['reinhardt','junkrat','moira','juno'], enemies:['junker-queen','tracer','cassidy','kiriko','ana'], bans:['doomfist','zarya'], weights:{...DEF_W}, pool:[], poolOnly:false, sel:null, example:true};
+const KEY = 'owpick.v1';
+const OWC = 'https://scarf005.github.io/owc/';
+let H = [], by = {}, ix = {}, MAPS = [], mapBy = {};
+let S = null, ranking = [], visible = [], showAll = false, hist = [], pick = null;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const f1 = v => Number(v).toFixed(1);
+const fmt = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+const icon = r => `<svg class="ri" aria-hidden="true"><use href="#r-${r}"/></svg>`;
+const nm = id => esc(by[id].name);
+const jong = s => { const ch = String(s).trim().slice(-1), c = ch.charCodeAt(0); if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 !== 0; if (/[0-9]/.test(ch)) return '013678'.includes(ch); return /[lmn]/i.test(ch); };
+const josa = (s, a, b) => jong(s) ? a : b;
+const names = ids => ids.map(nm).join(', ');
+const lastName = ids => by[ids[ids.length - 1]].name;
+const allyRoles = role => { const r = [...SLOT_ROLES]; r.splice(r.indexOf(role), 1); return r; };
+
+function rate(a, b, key) { const c = by[a][key][ix[b]]; return c === undefined || c === '.' ? null : DIG[c]; }
+function pairVal(a, b, key, flip) {
+  const x = rate(a, b, key); let y = rate(b, a, key);
+  if (y !== null && flip) y = -y;
+  const v = [x, y].filter(z => z !== null);
+  return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
+}
+function sideRecs(m) { return m.sym || S.side === 'atk' ? m.atk : m.def; }
+
+function evalHero(c) {
+  const comp = {}, det = {enemies:[], allies:[]};
+  const en = S.enemies.filter(Boolean), al = S.allies.filter(Boolean);
+  if (en.length) {
+    let sum = 0, n = 0;
+    for (const e of en) {
+      if (e === c) { det.enemies.push({id:e, v:null, mirror:true}); continue; }
+      const v = pairVal(c, e, 'mu', true); det.enemies.push({id:e, v});
+      if (v !== null) { sum += v; n++; }
+    }
+    det.cMean = n ? sum / n : 0; det.cN = n;
+    comp.counter = clamp(det.cMean / .6, -2, 2);
+  }
+  if (al.length) {
+    let sum = 0, n = 0;
+    for (const a of al) { const v = pairVal(c, a, 'sy', false); det.allies.push({id:a, v}); if (v !== null) { sum += v; n++; } }
+    det.sMean = n ? sum / n : 0; det.sN = n;
+    comp.syn = clamp(det.sMean / .5, -2, 2);
+  }
+  const m = mapBy[S.map];
+  if (m) {
+    const st = m.st[c]; det.st = st; det.rec = sideRecs(m).find(r => r[0] === c) || null;
+    comp.meta = clamp((st[2] - 50) / 6, -2, 2);
+    comp.map = clamp((st[3] - 50) / 45 + (det.rec ? .4 : 0), -2, 2);
+  } else comp.meta = clamp((by[c].meta - 50) / 6, -2, 2);
+  let tw = 0, tot = 0;
+  for (const k in comp) { tw += S.weights[k]; tot += S.weights[k] * comp[k]; }
+  const total = tw ? tot / tw : 0;
+  return {id:c, comp, det, total, score:Math.round(clamp(50 + 25 * total, 0, 100))};
+}
+
+function computeRanking() {
+  ranking = H.filter(h => h.role === S.role && !S.allies.includes(h.id) && !S.bans.includes(h.id))
+    .map(h => evalHero(h.id))
+    .sort((a, b) => b.total - a.total || by[b.id].meta - by[a.id].meta);
+  ranking.forEach((r, i) => r.rank = i + 1);
+  visible = S.poolOnly ? ranking.filter(r => S.pool.includes(r.id)) : ranking;
+}
+const focusRow = () => visible.find(r => r.id === S.sel) || visible[0] || null;
+
+function reasons(r) {
+  const out = [], d = r.det;
+  const good = d.enemies.filter(e => e.v !== null && e.v >= 1).sort((a, b) => b.v - a.v);
+  const bad = d.enemies.filter(e => e.v !== null && e.v <= -1).sort((a, b) => a.v - b.v);
+  if (bad.length && bad[0].v <= -1.5) out.push(['n2', `${by[bad[0].id].name}에게 매우 불리`]);
+  for (const e of good.slice(0, 2)) out.push([CL(e.v), `${by[e.id].name}에게 ${MU_L(e.v)}`]);
+  if (bad.length && bad[0].v > -1.5) out.push(['n1', `${by[bad[0].id].name}에게 불리`]);
+  const fr = d.allies.filter(a => a.v !== null && a.v >= 1).sort((a, b) => b.v - a.v)[0];
+  if (fr) out.push(['p1', `${by[fr.id].name}${josa(by[fr.id].name, '과', '와')} 시너지`]);
+  if (d.st) {
+    if (d.rec) out.push(['o1', '나무위키 맵 추천']);
+    else if (d.st[3] >= 80) out.push(['o1', `맵 적합 ${Math.round(d.st[3])}`]);
+    else if (d.st[3] <= 20) out.push(['z0', `맵 적합 ${Math.round(d.st[3])}`]);
+  }
+  return out;
+}
+const chipsHTML = (r, n) => reasons(r).slice(0, n).map(([c, t]) => `<span class="chip ${c}">${esc(t)}</span>`).join('');
+const tierB = (lab, t) => `<span class="tier t-${esc(t)}">${lab}<i>${esc(t)}</i></span>`;
+
+/* ---------- board ---------- */
+function slotHTML(team, i, id, role, f) {
+  const h = id ? by[id] : null;
+  let mk = '';
+  if (h && f) {
+    if (team === 'enemies') { const v = f.id === id ? null : pairVal(f.id, id, 'mu', true); if (v !== null) mk = `<span class="mk ${CL(v)}">${MU_L(v)}</span>`; }
+    else { const v = pairVal(f.id, id, 'sy', false); if (v !== null) mk = `<span class="mk ${CL(v)}">${SY_L(v)}</span>`; }
+  }
+  const label = h ? `${esc(h.name)} 바꾸기` : `${ROLE[role]} 선택`;
+  return `<div class="slot${h ? '' : ' empty'}"><button class="sb" data-team="${team}" data-i="${i}" aria-label="${label}">${icon(h ? h.role : role)}<span class="nm">${h ? esc(h.name) : ROLE[role] + ' 선택'}</span>${mk}</button>${h ? `<button class="rm" data-rm="${team}" data-i="${i}" aria-label="${esc(h.name)} 빼기">×</button>` : ''}</div>`;
+}
+function focusHTML(f) {
+  if (!f) return `<p class="lab">추천 픽 · ${ROLE[S.role]}</p><p class="empty" style="margin:8px 0 0">조건에 맞는 영웅이 없습니다. 밴 목록이나 주력 영웅 필터를 확인하세요.</p>`;
+  const h = by[f.id], st = f.det.st;
+  const lab = f === visible[0] ? `추천 1위 · ${ROLE[S.role]}` : `선택한 픽 · 전체 ${f.rank}위`;
+  const nexts = visible.filter(r => r !== f).slice(0, 2).map(r => `${nm(r.id)} ${r.score}`).join(' · ');
+  return `<p class="lab">${lab}</p>
+    <div class="fh"><h2 class="disp fname">${esc(h.name)}</h2><p class="fs"><b>${f.score}</b><small>점</small></p></div>
+    <div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}${chipsHTML(f, 3)}</div>
+    ${nexts ? `<p class="next">${f === visible[0] ? '다음 후보' : '다른 후보'} ${nexts}</p>` : ''}
+    <button class="btn fbtn" id="goPanel">${esc(h.name)} 운영법 보기</button>`;
+}
+function weakHTML() {
+  const en = S.enemies.filter(Boolean);
+  if (en.length < 2) return '<span class="lab">이 조합의 약점</span><p class="wn">상대를 2명 이상 넣으면 역할과 상관없이 상성 좋은 영웅을 보여줘요.</p>';
+  const list = H.filter(h => !S.bans.includes(h.id) && !S.allies.includes(h.id)).map(h => {
+    let sum = 0, n = 0; for (const e of en) { if (e === h.id) continue; const v = pairVal(h.id, e, 'mu', true); if (v !== null) { sum += v; n++; } }
+    return {id:h.id, v: n ? sum / n : -9};
+  }).sort((a, b) => b.v - a.v || by[b.id].meta - by[a.id].meta).slice(0, 4);
+  return `<span class="lab">이 조합에 상성 좋은 영웅 · 역할 무관</span>${list.map(x => `<span class="wk">${icon(by[x.id].role)}${nm(x.id)}<em>${fmt(x.v)}</em></span>`).join('')}`;
+}
+function renderBoard(f) {
+  const ar = allyRoles(S.role);
+  $('#alS').innerHTML = S.allies.map((id, i) => slotHTML('allies', i, id, ar[i], f)).join('');
+  $('#enS').innerHTML = S.enemies.map((id, i) => slotHTML('enemies', i, id, SLOT_ROLES[i], f)).join('');
+  $('#meRole').textContent = `나: ${ROLE[S.role]}`;
+  $('#enCnt').textContent = `${S.enemies.filter(Boolean).length}/5`;
+  $('#exn').hidden = !S.example;
+  $('#mapSel').value = S.map;
+  const m = mapBy[S.map];
+  for (const b of document.querySelectorAll('#sideSeg button')) { b.setAttribute('aria-pressed', String(!!m && !m.sym && b.dataset.side === S.side)); b.disabled = !m || m.sym; }
+  $('#sideLab').textContent = !m ? '공수 (맵 선택 시)' : m.sym ? '공수 구분 없는 맵' : '공수';
+  for (const b of document.querySelectorAll('#roleSeg button')) b.setAttribute('aria-pressed', String(b.dataset.role === S.role));
+  $('#focus').innerHTML = focusHTML(f);
+  $('#weak').innerHTML = weakHTML();
+  $('#bans').innerHTML = `<span class="lab">밴</span>${S.bans.map(id => `<span class="bchip">${nm(id)}<button data-unban="${id}" aria-label="${nm(id)} 밴 해제">×</button></span>`).join('')}${S.bans.length < 6 ? '<button class="addb" id="addBan">+ 밴 추가</button>' : ''}`;
+}
+
+/* ---------- list ---------- */
+function renderList(f) {
+  $('#lTitle').textContent = `추천 순위 · ${ROLE[S.role]}`;
+  $('#poolOnly').checked = S.poolOnly;
+  if (!visible.length) {
+    $('#rank').innerHTML = `<li class="empty">${S.poolOnly ? '주력 영웅으로 표시한 ' + ROLE[S.role] + ' 영웅이 없습니다. 필터를 끄고 별을 눌러 추가하세요.' : '추천할 영웅이 없습니다.'}</li>`;
+    $('#more').hidden = true; return;
+  }
+  const rows = showAll ? visible : visible.slice(0, 8);
+  $('#rank').innerHTML = rows.map(r => {
+    const h = by[r.id], st = r.det.st, on = S.pool.includes(r.id);
+    return `<li class="row${f && f.id === r.id ? ' sel' : ''}"><button class="rb" data-pick="${r.id}" aria-label="${esc(h.name)} ${r.score}점, 운영법 보기">
+      <span class="no">${r.rank}</span>
+      <span class="who"><b>${esc(h.name)}</b>${tierB('시즌', h.tier)}${st ? tierB('맵', st[0]) : ''}</span>
+      <span class="bar"><i style="width:${r.score}%"></i></span><span class="sc">${r.score}</span>
+      <span class="why">${chipsHTML(r, 3)}</span>
+    </button><button class="star" data-star="${r.id}" aria-pressed="${on}" aria-label="${esc(h.name)} 주력 영웅 ${on ? '해제' : '표시'}"><svg aria-hidden="true"><use href="#i-star"/></svg></button></li>`;
+  }).join('');
+  const more = $('#more');
+  more.hidden = visible.length <= 8;
+  more.textContent = showAll ? '상위 8명만 보기' : `전체 ${visible.length}명 보기`;
+}
+
+/* ---------- panel ---------- */
+const owcLink = (view, c, t) => `${OWC}?view=${view}&hero=${encodeURIComponent(c)}${S.map ? '&map=' + encodeURIComponent(S.map) : ''}&target=${encodeURIComponent(t)}`;
+function planHTML(f) {
+  const c = f.id, h = by[c], d = f.det, m = mapBy[S.map], li = [];
+  const good = d.enemies.filter(e => e.v !== null && e.v >= 1).sort((a, b) => b.v - a.v).map(e => e.id);
+  const bad = d.enemies.filter(e => e.v !== null && e.v <= -1).sort((a, b) => a.v - b.v);
+  const friends = d.allies.filter(a => a.v !== null && a.v >= 1).sort((a, b) => b.v - a.v).map(a => a.id);
+  const sour = d.allies.filter(a => a.v !== null && a.v <= -1).map(a => a.id);
+  if (!S.enemies.some(Boolean)) li.push('상대 조합을 넣으면 노릴 대상과 조심할 대상, 상대별 대처법이 채워집니다.');
+  if (good.length) li.push(`<b>노릴 대상</b> ${names(good)}. ${esc(h.name)} 쪽이 상성상 유리하니 교전을 이 영웅들 쪽으로 걸어 이득을 챙기세요.`);
+  for (const e of bad) {
+    const helpers = S.allies.filter(Boolean).filter(a => { const v = pairVal(a, e.id, 'mu', true); return v !== null && v >= 1; });
+    const en = by[e.id].name;
+    li.push(`<b>조심할 대상</b> ${esc(en)} (${MU_L(e.v)}). ` + (helpers.length
+      ? `${names(helpers)}${josa(lastName(helpers), '이', '가')} ${esc(en)} 상대로 유리하니 그 아군 근처에서 싸우고 ${esc(en)}${josa(en, '은', '는')} 맡기세요.`
+      : `정면 대결은 피하고, 아래 링크로 ${esc(en)} 상대법을 먼저 읽어 두세요.`));
+  }
+  if (S.enemies.some(Boolean) && !good.length && !bad.length) li.push('상대 조합에 뚜렷한 유불리가 없는 무난한 픽입니다. 메타와 맵 점수가 순위를 가릅니다.');
+  if (friends.length) li.push(`<b>함께 움직일 아군</b> ${names(friends)}. 시너지 평가가 좋아 같이 들어가거나 서로 받쳐 주기 좋습니다.`);
+  if (sour.length) li.push(`<b>호흡 주의</b> ${names(sour)}${josa(lastName(sour), '과', '와')}는 시너지 평가가 나쁩니다. 동선을 따로 가져가는 편이 낫습니다.`);
+  if (m) {
+    const st = d.st, rec = d.rec;
+    li.push(`<b>${esc(m.name)}</b> 맵 티어 ${esc(st[0])}, 승률 ${f1(st[4])}%, 픽률 ${f1(st[5])}%, 적합도 ${Math.round(st[3])}.` + (rec ? ` 나무위키가 ${m.sym ? '' : (S.side === 'atk' ? '공격 ' : '수비 ')}추천 픽으로 꼽은 영웅이에요.` : ''));
+  }
+  const ban = d.st ? d.st[6] : h.ban;
+  if (ban >= 15) {
+    const alt = visible.find(r => r.id !== c);
+    li.push(`<b>밴 주의</b> 밴률 ${f1(ban)}%라 밴될 수 있습니다.` + (alt ? ` 그럴 땐 ${nm(alt.id)}${josa(by[alt.id].name, '을', '를')} 고려하세요(${alt.score}점).` : ''));
+  }
+  return `<ul class="plan">${li.map(x => `<li>${x}</li>`).join('')}</ul>`;
+}
+function breakdownHTML(f) {
+  const tw = Object.keys(f.comp).reduce((a, k) => a + S.weights[k], 0);
+  const d = f.det, h = by[f.id];
+  const raw = {
+    counter: () => `상대 ${d.cN}명 평균 ${fmt(d.cMean)} (−2~+2)${d.enemies.some(e => e.mirror) ? ', 미러 제외' : ''}`,
+    meta: () => d.st ? `이 맵 메타 점수 ${f1(d.st[2])} · 시즌 ${f1(h.meta)}` : `시즌 메타 점수 ${f1(h.meta)}`,
+    map: () => `맵 적합도 ${Math.round(d.st[3])}${d.rec ? ' · 나무위키 추천 가산' : ''}`,
+    syn: () => `아군 ${d.sN}명 평균 ${fmt(d.sMean)} (−2~+2)`
+  };
+  const off = {counter:'상대 조합을 넣으면 반영', meta:'', map:'맵을 고르면 반영', syn:'우리 팀을 넣으면 반영'};
+  return ['counter', 'meta', 'map', 'syn'].map(k => {
+    if (!(k in f.comp)) return `<div class="brow off"><span>${W_LABEL[k]}</span><span class="dv"></span><b>–</b><small>${off[k]}</small></div>`;
+    const v = f.comp[k], w = tw ? Math.round(S.weights[k] / tw * 100) : 0;
+    return `<div class="brow"><span>${W_LABEL[k]}</span><span class="dv"><i class="ng" style="width:${v < 0 ? Math.min(100, -v * 50) : 0}%"></i><i class="ps" style="width:${v > 0 ? Math.min(100, v * 50) : 0}%"></i></span><b>${fmt(v)}</b><small>${raw[k]()} · 비중 ${w}%</small></div>`;
+  }).join('');
+}
+function renderPanel(f) {
+  const P = $('#panel');
+  if (!f) { P.innerHTML = '<p class="fine">추천할 영웅이 없어 운영법을 보여줄 수 없습니다.</p>'; return; }
+  const c = f.id, h = by[c], d = f.det, m = mapBy[S.map];
+  const ens = [...d.enemies].sort((a, b) => (a.v ?? 9) - (b.v ?? 9));
+  const muHTML = ens.length ? `<ul class="mul">${ens.map(e => {
+    const x = rate(c, e.id, 'mu'), y = rate(e.id, c, 'mu');
+    const lab = e.mirror ? '미러전' : e.v === null ? '평가 없음' : MU_L(e.v);
+    const cls = e.mirror || e.v === null ? 'z0' : CL(e.v);
+    const src = e.mirror ? '같은 영웅끼리의 대결' : `${nm(c)} 문서: ${x === null ? '평가 없음' : MU_L(x)} · ${nm(e.id)} 문서: ${y === null ? '평가 없음' : nm(e.id) + ' ' + MU_L(y)}`;
+    return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${src}</small></span><a class="rd" href="${esc(owcLink('matchups', c, e.id))}">상대법 읽기</a></li>`;
+  }).join('')}</ul><p class="fine" style="margin:8px 0 0">위험한 상대부터 정렬했어요. 상대법 본문은 나무위키 서술을 모아 둔 OWC에서 원문으로 열립니다.</p>` : '<p class="fine">상대 팀 슬롯에 영웅을 넣으면 상대별 상성과 상대법 링크가 여기에 나옵니다.</p>';
+  const syHTML = d.allies.length ? `<ul class="mul">${[...d.allies].sort((a, b) => (b.v ?? -9) - (a.v ?? -9)).map(a => {
+    const x = rate(c, a.id, 'sy'), y = rate(a.id, c, 'sy');
+    const lab = a.v === null ? '평가 없음' : SY_L(a.v), cls = a.v === null ? 'z0' : CL(a.v);
+    const src = `${nm(c)} 문서: ${x === null ? '평가 없음' : SY_L(x)} · ${nm(a.id)} 문서: ${y === null ? '평가 없음' : SY_L(y)}`;
+    return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${nm(a.id)}${josa(by[a.id].name, '과', '와')} 함께</b><small>${src}</small></span><a class="rd" href="${esc(owcLink('synergies', c, a.id))}">궁합 읽기</a></li>`;
+  }).join('')}</ul>` : '<p class="fine">우리 팀 슬롯에 영웅을 넣으면 아군별 시너지 평가가 나옵니다.</p>';
+  let mapHTML = '';
+  const st = d.st;
+  mapHTML = `<div class="scroll"><table class="st"><thead><tr><th></th><th>시즌 전체</th>${m ? `<th>${esc(m.name)}</th>` : ''}</tr></thead><tbody>
+    <tr><td>티어</td><td>${esc(h.tier)}</td>${m ? `<td>${esc(st[0])}</td>` : ''}</tr>
+    <tr><td>메타 점수</td><td>${f1(h.meta)}</td>${m ? `<td>${f1(st[2])}</td>` : ''}</tr>
+    <tr><td>승률</td><td>${f1(h.win)}%</td>${m ? `<td>${f1(st[4])}%</td>` : ''}</tr>
+    <tr><td>픽률</td><td>${f1(h.pick)}%</td>${m ? `<td>${f1(st[5])}%</td>` : ''}</tr>
+    <tr><td>밴률</td><td>${f1(h.ban)}%</td>${m ? `<td>${f1(st[6])}%</td>` : ''}</tr>
+    ${m ? `<tr><td>맵 적합도</td><td>–</td><td>${f1(st[3])}</td></tr>` : ''}
+  </tbody></table></div>`;
+  if (m) {
+    const recs = sideRecs(m);
+    const sideTxt = m.sym ? '' : (S.side === 'atk' ? ' 공격' : ' 수비');
+    mapHTML += recs.length ? `<p class="recs"><b>나무위키${sideTxt} 추천 픽</b> ${recs.map(r => r[0] === c ? `<mark>${nm(r[0])}</mark>` : nm(r[0])).join(', ')}</p>` : '<p class="recs fine">나무위키에 이 맵의 추천 픽 정보가 없습니다.</p>';
+    if (d.rec && d.rec[1]) mapHTML += `<p class="recs">${esc(d.rec[1])}</p>`;
+  }
+  const owcUrl = `${OWC}?view=matchups&hero=${encodeURIComponent(c)}${m ? '&map=' + encodeURIComponent(m.id) : ''}`;
+  P.innerHTML = `<header class="ph"><div><p class="lab">운영법 · ${ROLE[h.role]} · 전체 ${f.rank}위</p><h2 class="disp">${esc(h.name)}</h2><div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}</div></div><div class="big">${f.score}<small>점</small></div></header>
+    <div class="brk">${breakdownHTML(f)}</div>
+    <h3>게임 플랜</h3>${planHTML(f)}
+    <h3>상대별 상성 · 상대법</h3>${muHTML}
+    <h3>아군과의 호흡</h3>${syHTML}
+    <h3>${m ? '맵 · 통계' : '시즌 통계'}</h3>${mapHTML}
+    <p class="links"><a href="${esc(h.page)}">나무위키 ${esc(h.name)} 문서</a><a href="${esc(owcUrl)}">OWC 상성표</a><a href="${m ? 'https://www.ow-athena.com/ko/map/' + esc(m.slug) : 'https://www.ow-athena.com/ko'}">OW ATHENA ${m ? esc(m.name) : ''}</a></p>`;
+}
+
+function renderWeights() {
+  $('#wbox').innerHTML = Object.keys(DEF_W).map(k => `<div class="w"><label for="w-${k}">${W_LABEL[k]}</label><input type="range" id="w-${k}" data-w="${k}" min="0" max="100" step="5" value="${S.weights[k]}"><output id="o-${k}">${S.weights[k]}</output></div>`).join('');
+}
+function render() {
+  computeRanking();
+  const f = focusRow();
+  renderBoard(f); renderList(f); renderPanel(f);
+  $('#undo').disabled = !hist.length;
+}
+
+/* ---------- state ---------- */
+function norm(x) {
+  const s = Object.assign(structuredClone(EXAMPLE), x || {});
+  const ok = id => (id && by[id]) ? id : null;
+  if (!ROLE[s.role]) s.role = 'damage';
+  if (!mapBy[s.map]) s.map = '';
+  if (s.side !== 'atk' && s.side !== 'def') s.side = 'atk';
+  s.enemies = Array.from({length:5}, (_, i) => ok((s.enemies || [])[i]));
+  s.allies = Array.from({length:4}, (_, i) => ok((s.allies || [])[i]));
+  s.bans = [...new Set((s.bans || []).filter(id => by[id]))].slice(0, 6);
+  const w = {...DEF_W};
+  for (const k in DEF_W) { const v = Number((s.weights || {})[k]); if (Number.isFinite(v)) w[k] = clamp(v, 0, 100); }
+  s.weights = w;
+  s.pool = [...new Set((s.pool || []).filter(id => by[id]))];
+  s.poolOnly = !!s.poolOnly; s.sel = ok(s.sel); s.example = !!s.example;
+  return s;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function load() { try { const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { return null; } }
+function mutate(fn, keepExample) {
+  hist.push(JSON.stringify(S)); if (hist.length > 40) hist.shift();
+  fn(); if (!keepExample) S.example = false;
+  save(); render();
+}
+function remapAllies(role) {
+  const roles = allyRoles(role), out = [null, null, null, null], rest = [];
+  for (const id of S.allies.filter(Boolean)) {
+    const i = roles.findIndex((r, k) => r === by[id].role && !out[k]);
+    if (i >= 0) out[i] = id; else rest.push(id);
+  }
+  for (const id of rest) { const i = out.indexOf(null); if (i >= 0) out[i] = id; }
+  S.allies = out;
+}
+let toastT = 0;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); }
+
+/* ---------- picker ---------- */
+const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const cho = s => [...s].map(ch => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? CHO[Math.floor(c / 588)] : ch; }).join('');
+function hit(h, q) {
+  q = q.toLowerCase().replace(/[\s.:\-]/g, '');
+  if (!q) return true;
+  const n = h.name.toLowerCase().replace(/[\s.:\-]/g, ''), en = h.en.toLowerCase().replace(/[\s.:\-]/g, '');
+  if (n.includes(q) || en.includes(q) || h.id.replace(/-/g, '').includes(q)) return true;
+  return /^[ㄱ-ㅎ]+$/.test(q) && cho(n).includes(q);
+}
+function pickerList() {
+  const q = $('#pkQ').value, r = pick.role;
+  const team = pick.team === 'bans' ? S.bans : S[pick.team];
+  const cur = pick.team === 'bans' ? null : team[pick.i];
+  const list = H.filter(h => (r === 'all' || h.role === r) && hit(h, q));
+  for (const b of document.querySelectorAll('#pkR button')) b.setAttribute('aria-pressed', String(b.dataset.r === r));
+  $('#pkG').innerHTML = list.map(h => {
+    const taken = team.includes(h.id) && h.id !== cur;
+    const banned = pick.team !== 'bans' && S.bans.includes(h.id);
+    const other = pick.team === 'enemies' ? S.allies.includes(h.id) : pick.team === 'allies' ? S.enemies.includes(h.id) : false;
+    const note = banned ? '밴됨' : taken ? '이미 선택' : other ? (pick.team === 'enemies' ? '우리 팀에도 있음' : '상대 팀에도 있음') : `시즌 ${h.tier} · 승률 ${f1(h.win)}%`;
+    return `<button class="hb${h.id === cur ? ' cur' : ''}" data-hero="${h.id}"${taken || banned ? ' disabled' : ''}>${icon(h.role)}<span><b>${esc(h.name)}</b><small>${esc(note)}</small></span></button>`;
+  }).join('') || '<p class="fine">검색 결과가 없습니다.</p>';
+  $('#pkN').textContent = `${list.length}명`;
+}
+function openPicker(team, i) {
+  const role = team === 'enemies' ? SLOT_ROLES[i] : team === 'allies' ? allyRoles(S.role)[i] : 'all';
+  const cur = team === 'bans' ? null : S[team][i];
+  pick = {team, i, role: cur ? by[cur].role : role, back: document.activeElement};
+  $('#pkT').textContent = team === 'bans' ? '밴할 영웅' : `${team === 'enemies' ? '상대 팀' : '우리 팀'} · ${ROLE[role]} 슬롯`;
+  $('#pkClear').hidden = team === 'bans' || !cur;
+  $('#pkQ').value = '';
+  pickerList();
+  const d = $('#pk');
+  if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  if (window.innerWidth >= 600) $('#pkQ').focus();
+}
+function closePicker() {
+  const d = $('#pk'), p = pick; pick = null;
+  if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
+  if (!p) return;
+  const b = p.back && p.back.isConnected ? p.back : (p.team === 'bans' ? $('#addBan') : $(`[data-team="${p.team}"][data-i="${p.i}"]`));
+  if (b) b.focus();
+}
+function choose(id) {
+  const p = pick; if (!p) return;
+  mutate(() => {
+    if (p.team === 'bans') { if (!S.bans.includes(id)) S.bans.push(id); S.allies = S.allies.map(a => a === id ? null : a); S.enemies = S.enemies.map(a => a === id ? null : a); }
+    else S[p.team][p.i] = id;
+  });
+  closePicker();
+}
+
+/* ---------- copy ---------- */
+function summary() {
+  const m = mapBy[S.map], list = (arr) => arr.filter(Boolean).map(id => by[id].name).join(', ') || '없음';
+  return [`[오버워치 픽 추천] 맵: ${m ? m.name + (m.sym ? '' : S.side === 'atk' ? ' 공격' : ' 수비') : '미선택'} · 내 역할: ${ROLE[S.role]}`,
+    `상대: ${list(S.enemies)}`, `우리: ${list(S.allies)}`, `밴: ${list(S.bans)}`,
+    `추천: ${visible.slice(0, 3).map((r, i) => `${i + 1}. ${by[r.id].name} ${r.score}점`).join('  ') || '없음'}`].join('\n');
+}
+async function copySummary() {
+  const t = summary();
+  try { await navigator.clipboard.writeText(t); toast('조합을 복사했어요'); }
+  catch (e) { const ta = $('#cpy'); ta.value = t; ta.select(); try { document.execCommand('copy'); toast('조합을 복사했어요'); } catch (e2) { toast('복사가 막혀 있어요'); } }
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !S) return;
+  if (b.dataset.team) { openPicker(b.dataset.team, +b.dataset.i); return; }
+  if (b.dataset.rm) { const t = b.dataset.rm, i = +b.dataset.i; mutate(() => { S[t][i] = null; }); return; }
+  if (b.dataset.unban) { const id = b.dataset.unban; mutate(() => { S.bans = S.bans.filter(x => x !== id); }); return; }
+  if (b.id === 'addBan') { openPicker('bans', 0); return; }
+  if (b.dataset.side && !b.disabled) { const v = b.dataset.side; if (v !== S.side) mutate(() => { S.side = v; }); return; }
+  if (b.dataset.role) { const v = b.dataset.role; if (v !== S.role) mutate(() => { S.role = v; S.sel = null; remapAllies(v); showAll = false; }); return; }
+  if (b.dataset.pick) { S.sel = b.dataset.pick; save(); render(); if (window.innerWidth < 900) $('#panel').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  if (b.dataset.star) { const id = b.dataset.star; mutate(() => { S.pool = S.pool.includes(id) ? S.pool.filter(x => x !== id) : [...S.pool, id]; }, true); return; }
+  if (b.dataset.hero) { choose(b.dataset.hero); return; }
+  if (b.dataset.r && pick) { pick.role = b.dataset.r; pickerList(); return; }
+  switch (b.id) {
+    case 'goPanel': $('#panel').scrollIntoView({behavior:'smooth', block:'start'}); break;
+    case 'more': showAll = !showAll; render(); break;
+    case 'undo': if (hist.length) { S = norm(JSON.parse(hist.pop())); save(); render(); renderWeights(); } break;
+    case 'ex': mutate(() => { const keep = {pool:S.pool, poolOnly:S.poolOnly, weights:S.weights}; S = norm({...structuredClone(EXAMPLE), ...keep}); remapAllies(S.role); }, true); renderWeights(); break;
+    case 'clr': mutate(() => { S.enemies = [null, null, null, null, null]; S.allies = [null, null, null, null]; S.bans = []; S.sel = null; }); break;
+    case 'copy': copySummary(); break;
+    case 'wReset': mutate(() => { S.weights = {...DEF_W}; }, true); renderWeights(); break;
+    case 'pkX': closePicker(); break;
+    case 'pkClear': if (pick && pick.team !== 'bans') { const p = pick; mutate(() => { S[p.team][p.i] = null; }); closePicker(); } break;
+  }
+});
+$('#mapSel').addEventListener('change', e => { const v = e.target.value; mutate(() => { S.map = v; }); });
+$('#poolOnly').addEventListener('change', e => { const v = e.target.checked; mutate(() => { S.poolOnly = v; S.sel = null; }, true); });
+$('#wbox').addEventListener('input', e => {
+  const k = e.target.dataset.w; if (!k) return;
+  S.weights[k] = +e.target.value; $('#o-' + k).textContent = e.target.value; save(); render();
+});
+$('#pkQ').addEventListener('input', pickerList);
+$('#pkQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const first = $('#pkG .hb:not(:disabled)'); if (first) choose(first.dataset.hero); } });
+$('#pk').addEventListener('close', () => { if (pick) { const b = pick.back; pick = null; if (b && b.isConnected) b.focus(); } });
+$('#pk').addEventListener('click', e => { if (e.target === $('#pk')) closePicker(); });
+
+/* ---------- data ---------- */
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
+async function boot() {
+  try {
+    const [hs, ms] = await Promise.all([getJSON('heroes.json'), getJSON('maps.json')]);
+    H = hs; H.forEach((h, i) => { by[h.id] = h; ix[h.id] = i; });
+    MAPS = ms; MAPS.forEach(m => mapBy[m.id] = m);
+  } catch (err) {
+    $('#focus').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요. (${esc(err.message)})</p>`; return;
+  }
+  const modes = [...new Set(MAPS.map(m => m.mode))];
+  $('#mapSel').innerHTML = '<option value="">맵 선택 안 함</option>' + modes.map(md => `<optgroup label="${esc(md)}">${MAPS.filter(m => m.mode === md).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</optgroup>`).join('');
+  S = norm(load() || structuredClone(EXAMPLE));
+  renderWeights(); render();
+}
+boot();
+}
+</script>
+</body>
+</html>

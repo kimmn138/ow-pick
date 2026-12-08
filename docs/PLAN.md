@@ -1,0 +1,1091 @@
+# ow-pick 구현 계획
+
+> **상태: 승인됨** · 2026-12-08 · ATHENA 공개 API 사용과 나머지 추천안을 승인받았습니다. 결정은 14장에 적었습니다.
+> 2차 수정 내용: **지역은 한국(Korea)으로 고정**, **티어를 ATHENA처럼 고를 수 있게** (요청 반영).
+> 표시: **[해석]** 말씀에 없어서 제가 정한 것 · **[변경]** 말씀이나 프로토타입과 달라지는 것 · **[질문]** 답이 필요했던 것 (14장에 결정 기록)
+
+## 0. 요약
+
+- **2차 수정의 핵심**: 한국 지역 통계와 티어별 통계는 ATHENA 페이지 HTML에 없습니다. ATHENA 화면도 지역·티어를 바꾸면 `/api/…`에서 받아 옵니다. 그래서 처음 정하신 **"공개 페이지 HTML만" 규칙을 "HTML 1쪽 + 페이지가 쓰는 공개 API"로 바꿔야** 합니다. `/api/`는 robots.txt가 막지 않고, 막혀 있는 `/data/`는 계속 쓰지 않습니다. 수집량은 주 289건(기존 32건)이고, 3~4초 간격으로 약 17분 걸립니다. **[질문 1]**
+- 티어: 전체 유저 · 브론즈 · 실버 · 골드 · 플래티넘 · 에메랄드 · 다이아몬드 · 마스터 · 그랜드마스터+ 9개를 주마다 모두 받아 둡니다. 화면에서는 ATHENA처럼 여러 개를 고를 수 있고, 여러 개면 ATHENA와 같은 방식(단순 평균, 등급은 z점수로 다시 매김)으로 합칩니다.
+- 프로토타입 `evalHero()`를 그대로 옮겨 스냅샷으로 돌리면 예시 조합이 **캐서디 74 · 시온 71 · 리퍼 68**입니다. 이 값을 단위 테스트로 고정합니다. 점수 코드는 바뀌지 않고, 고른 티어의 통계를 넣어 주기만 합니다.
+- 결정 추천 (3장)
+  1. 프런트엔드: **Vite + TypeScript, 프레임워크 없음** (말씀하신 안)
+  2. 갱신: **Actions가 main에 데이터 커밋** (말씀하신 안). `GITHUB_TOKEN`으로 한 push는 배포를 실행시키지 않으므로, 갱신 워크플로가 커밋 뒤 배포를 직접 호출
+  3. 통계: **ATHENA 한국 · 티어별을 공개 API로**
+  4. 본문: **영웅별 파일 54개**, 필요할 때 받기
+  5. 티어 선택: **ATHENA처럼 여러 개 선택**
+  6. (추가) 데이터 파이프라인도 **TypeScript로 통일**
+
+---
+
+## 1. 요구사항 다시 정리
+
+| # | 요구사항 (제 말로) | 메모 |
+|---|---|---|
+| R1 | 입력: 맵(선택 안 함 가능), 공수(공수 구분 있는 맵만), 내 역할, 우리 팀 4칸(탱1·딜2·힐2에서 내 역할 한 칸을 뺀 것), 상대 5칸(탱1·딜2·힐2), 밴 최대 6명, **티어** | 티어만 새로 추가 (R13) |
+| R2 | 출력: 내 역할 영웅을 점수 순으로. 우리 팀과 밴은 빼고, 상대와 같은 영웅(미러)은 후보에 남김. 1위 카드, 순위 목록(8명 + 전체 보기), 주력 영웅(별) 필터 | 프로토타입과 같음 |
+| R3 | 점수 = 상성 40 · 메타 25 · 맵 20 · 시너지 15의 가중 평균. 입력이 없는 항목은 빠지고 남은 가중치로 다시 나눔. 가중치는 슬라이더(0~100, 5 단위) | 6장. 메타·맵 항목에 쓰는 통계가 고른 티어의 것으로 바뀔 뿐 공식은 같음 |
+| R4 | 운영법 패널: 점수 분해, 게임 플랜(노릴 대상 / 조심할 대상과 맡길 아군 / 함께 움직일 아군 / 호흡 주의 / 맵 성적 / 밴 주의), 상대별 상성·상대법, 아군 궁합, 맵·통계 표, 나무위키 맵 추천 픽과 메모 | 같음 |
+| R5 | **바꿀 점 1** 상대법·궁합 본문을 OWC로 넘기지 않고 패널 안에서 펼쳐 읽기. `{{fn:N}}` → 각주 번호 `[N+1]`, `note`의 각 줄 → 각주 목록. 첫 화면은 등급 데이터로 그리고 본문은 나중에 받기 | 7.1장. **[해석]** 두 방향 본문(내 영웅 문서 + 상대 영웅 문서)을 함께 보여 줌. 점수도 두 문서 평가의 평균이라서 |
+| R6 | **바꿀 점 2** 주 1회 Actions가 owc 최신 릴리스와 ATHENA 통계를 받아 JSON을 다시 만들고, 검증을 통과했을 때만 반영. 실패하면 이전 데이터를 그대로 둠 | 9장 |
+| R7 | **바꿀 점 3** 통계 지역 | **2차: 한국(Korea)으로 고정**. 화면에 지역·시즌·티어·수집일 표시 |
+| R8 | **바꿀 점 4** 테스트: 예시 조합 1~3위 74·71·68 점수 테스트, 데이터 검증 스크립트(영웅 54, 맵 31, 통계 검증식) | 10장. 검증은 9개 티어 모두에 적용 |
+| R9 | 지킬 것: 블리자드 이미지·로고 없음(직접 그린 SVG 아이콘만), 광고·후원 없음, 하단 출처·라이선스 고지 유지, 스크래핑은 주 1회·요청 간격·UA에 레포 주소, UI 한국어 · 식별자 영어 · 주석과 README 한국어, LICENSE를 코드와 데이터로 나눔 | 11장. **[질문 1]** "HTML만" 규칙은 바뀌어야 함 |
+| R10 | 진행: PLAN 승인 → 단계별 conventional commits → README에 로컬 미리보기와 GitHub Pages 설정 방법 | 12장 |
+| R11 | 그 밖의 화면 구성, 문구, 점수 공식은 프로토타입과 같게 | 바뀌는 문구는 7.3장에 모두 나열 |
+| R12 | **2차 추가** 우리끼리 쓰는 사이트라서 통계 지역은 한국 고정. 지역 선택 UI는 없음 | |
+| R13 | **2차 추가** 티어에 따라 통계가 달라지므로 ATHENA처럼 티어를 고를 수 있게 | 7.2장. **[해석]** ATHENA처럼 여러 개 선택 가능 |
+
+### 말씀과 달라지거나 제가 해석한 점
+
+1. **[변경]** ATHENA 수집 경로: `/en` HTML 1쪽(시즌, 영문 이름)과 `/api/map-heroes`, `/api/hero-tier-season` 288건. 한국 · 티어별 통계를 받을 방법이 이것뿐입니다. **[질문 1]**
+2. **[변경]** 데이터 파일 모양: 통계를 `heroes.json`, `maps.json`에서 떼어 `stats/<티어>.json` 9개로 나눕니다. 브라우저에서 고른 티어의 통계를 붙여 프로토타입과 같은 모양으로 되돌리므로 점수 코드는 그대로입니다.
+3. **[변경]** 화면에 티어 선택 상자가 하나 생기고, 출처 기준 문구가 "Americas"에서 "한국 · 티어"로 바뀝니다. 바뀌는 문구는 7.3장에 모두 적었습니다.
+4. **[해석]** 모드는 경쟁전으로 고정합니다. ATHENA의 빠른대전 선택은 넣지 않습니다.
+5. **[해석]** 고른 티어는 localStorage에 저장합니다. 가중치처럼 "예시 조합"을 눌러도 유지됩니다. 기본값은 "전체 유저"입니다.
+6. **[해석]** ATHENA의 랭크 엠블럼 이미지는 블리자드 이미지라서 쓰지 않습니다. 티어는 글자로만 표시합니다.
+7. **[해석]** 우리끼리 쓰는 사이트이므로 검색엔진에 노출되지 않게 `<meta name="robots" content="noindex">`를 넣습니다. GitHub Pages 사이트는 주소를 아는 사람이면 누구나 열 수 있습니다(무료·Pro 계정 기준, 접근 제한은 Enterprise만 가능). 그래서 출처 고지와 비상업 원칙은 그대로 지킵니다.
+8. **[변경]** OWC로 넘기던 링크와 관련된 문구가 바뀝니다(7.3장).
+9. **[해석]** "영웅 54명, 맵 31개" 검사는 설정값(`EXPECTED_HEROES`, `EXPECTED_MAPS`)으로 둡니다. 새 영웅이 나오면 검증이 실패해 갱신이 멈추고, 매핑과 기대값을 고친 뒤 다시 돌립니다. 의도된 안전장치입니다.
+10. **[해석]** 검증은 전부 아니면 전무입니다. owc와 ATHENA 중 하나라도, 티어 하나라도 실패하면 모두 이전 데이터를 유지합니다.
+11. **[변경]** 본문 JSON에서 `{{fn:N}}`을 `build_data.py`처럼 `[N+1]` 글자로 바꾸지 않고 그대로 둡니다. 화면에서 위첨자로 바꿉니다.
+12. **[해석]** 점수 테스트는 매주 바뀌는 데이터가 아니라 고정 스냅샷(`tests/fixtures/snapshot-2026-12-08/`, 프로토타입 JSON 사본, Americas · 전체 유저)으로 돌립니다. 실제 사이트(한국)에서는 같은 예시 조합이라도 점수가 다르게 나옵니다.
+13. **[해석]** 프로토타입 `<head>`의 `<meta name="claude:search">`는 일반 `<meta name="description">`으로 바꿉니다.
+
+---
+
+## 2. 조사 결과
+
+조사하며 보낸 요청: ATHENA 9건(robots.txt, sitemap, 페이지 2개, JS 파일 5개), Blizzard 3건, GitHub API·릴리스 다운로드 몇 건. 모두 한 번씩 손으로 확인한 것입니다. 2차 수정 때는 이미 받아 둔 파일만 분석했고 새 요청은 보내지 않았습니다. ATHENA `/api/`는 아직 한 번도 호출하지 않았습니다.
+
+### 2.1 프로토타입 재현
+
+`prototype/index.html`의 점수 함수를 그대로 옮겨 `prototype/heroes.json`, `maps.json`으로 예시 조합(남극 반도, 딜러, 우리 라인하르트·정크랫·모이라·주노, 상대 정커퀸·트레이서·캐서디·키리코·아나, 밴 둠피스트·자리야)을 계산했습니다.
+
+| 순위 | 영웅 | 점수 | total | 상성 | 메타 | 맵 | 시너지 |
+|---|---|---|---|---|---|---|---|
+| 1 | 캐서디 | **74** | 0.9692 | +0.833 | +0.767 | +1.471 | +1.000 |
+| 2 | 시온 | **71** | 0.8512 | +1.500 | +0.233 | +0.964 | 0.000 |
+| 3 | 리퍼 | **68** | 0.7268 | +0.833 | +1.083 | +0.613 | 0.000 |
+
+4~8위: 토르비욘 65 · 솔저: 76 63 · 겐지 61 · 소전 60 · 시에라 57. 이것도 회귀 테스트에 넣습니다.
+
+### 2.2 owc 데이터 릴리스
+
+- 최신 태그는 `guide-data-2026-12-06`으로 프로토타입과 같습니다. 지금 보이는 릴리스는 11-08, 11-29, 12-06 세 개라서 주기가 일정하지 않고 오래된 태그는 사라질 수 있습니다. 그래서 항상 "가장 최신 `guide-data-YYYY-MM-DD`"를 고르고 태그를 `meta.json`에 기록합니다. 세 개 모두 일요일 15시 무렵(UTC)에 올라왔습니다.
+- 에셋은 4.1MB입니다. `src/data/overwatch.json`(2.8MB), `src/data/guide.json`(1.5MB) 외에 **`public/guide-images/`에 영웅 54개·맵 31개 이미지**가 들어 있습니다. 두 JSON만 골라서 풉니다.
+- 본문
+  - 상성 평가 2,864개 중 본문이 있는 것 2,652개(그중 각주 있는 것 335개), 궁합 평가 2,816개 중 본문 1,827개(각주 155개).
+  - 평문입니다. HTML이나 위키 문법이 없고, 줄바꿈이 있는 본문 160개는 문단으로 나눕니다. 길이 중앙값 281자, 최대 1,677자.
+  - 각주가 있는 본문 490개 모두 `{{fn:N}}` 개수와 `note` 줄 수가 같고, N은 0부터 연속입니다. 이 성질을 검증 항목으로 씁니다.
+- `build_data.py`를 이 릴리스와 스냅샷 CSV로 다시 돌리면 `heroes.json`, `maps.json`이 프로토타입과 **줄바꿈(CRLF)만 다르고 똑같습니다.** 변환이 결정적이라는 뜻입니다. Windows에서 Python으로 쓰면 CRLF가 되므로, 새 파이프라인은 `\n`을 고정하고 `.gitattributes`로 LF를 강제합니다.
+- 본문 JSON 크기는 상대법 2.64MB + 궁합 1.30MB = **3.9MB**로, 말씀하신 "약 4MB"와 같습니다.
+
+### 2.3 OW ATHENA 페이지 (HTML)
+
+- robots.txt는 `Disallow: /data/` 하나뿐입니다. Next.js가 서버에서 그린 HTML이라 `/en`, `/en/map/<slug>`에 `table.rank-table` 54행이 그대로 들어 있습니다.
+- **HTML에 들어 있는 지역은 요청한 곳의 위치로 정해집니다.** 이 PC에서 받으면 Korea, 프로토타입 스냅샷(아마 미국에서 수집)은 Americas였습니다. 페이지 URL은 지역·티어 파라미터를 받지 않고, 티어도 항상 "전체 유저"입니다. 사용자가 고른 지역·티어는 브라우저 sessionStorage에만 저장됩니다.
+  - 같은 날 두 지역 차이 예: Korea 1위는 윈스턴 S 57.7, 둠피스트 밴률 60.1%. Americas 1위는 라인하르트 OPS 56.6, 둠피스트 밴률 34.6%.
+- `/en` HTML에는 표 외에도 시즌 선택값(`S5_mid` / `S5 Mid`), 한글 이름→slug 표(`slugByName`), 한글→영문 이름 표(`nameEnByKo`), 맵 목록(`modeGroups`)이 들어 있습니다.
+- sitemap의 맵은 33개입니다. owc 31개가 모두 있고, `hanaoka`, `throne-of-anubis`는 owc에 없어서 받지 않습니다.
+- 검증식
+  - Americas 스냅샷 31개 맵 모두 a = 0.798~0.801, **최대 잔차 0.094**(neon-junction).
+  - 이 PC에서 받은 Korea 남극 반도도 a = 0.801, 최대 잔차 0.092로 지역과 상관없이 맞습니다.
+  - 다만 Total · Meta · Fit이 소수 첫째 자리로 반올림돼 있어서, 반올림만으로도 잔차가 0.092 안팎까지 나올 수 있습니다. 0.1 기준은 여유가 작습니다. **[질문 6]**
+- 약관 페이지는 없고 `/en/contact`만 있습니다.
+
+### 2.4 OW ATHENA 티어와 API (2차 추가, 받아 둔 JS·HTML 분석)
+
+- **티어 선택지**: 전체 유저(All) · 브론즈 · 실버 · 골드 · 플래티넘 · 에메랄드 · 다이아몬드 · 마스터 · 그랜드마스터+(Grandmaster). 모드는 경쟁전 / 빠른대전이고, 빠른대전은 티어 구분이 없습니다.
+- **선택 규칙**: 여러 개를 고를 수 있습니다. "전체 유저"를 누르면 그것만 남고, 다른 티어는 켜고 끄는 방식이며, 다 끄면 "전체 유저"로 돌아갑니다. 표시 문구는 1개면 이름, 2개면 "A · B", 3개 이상이면 "n개 티어"입니다.
+- **API** (화면이 지역·티어를 바꿀 때 부르는 것)
+  - 맵별: `/api/map-heroes?region=Korea&tier=<T>&season=<S5_mid>&mode=competitive&map=<slug>` → `{ heroes: [...] }`
+  - 시즌 전체: `/api/hero-tier-season?region=Korea&tier=<T>&season=<S5_mid>&mode=competitive` → `{ heroRank: [...] }` (`/api/home-summary`도 있음)
+  - 티어를 여러 개 고르면 **티어마다 따로 받아 브라우저에서 합칩니다.** 서버에 "여러 티어" 요청은 없습니다.
+- **합치는 방식**: 영웅마다 각 값을 **가중치 없는 단순 평균**(Total, Meta, Fit, 승률, 픽률, 밴률)으로 내고, 등급은 평균값으로 다시 매깁니다.
+- **등급 규칙**: 사분위 범위(IQR)의 1.5배 밖 값을 뺀 평균·표준편차로 z점수를 구해 z ≥ 1 S, ≥ 0.5 A, ≥ −0.5 B, ≥ −1.5 C, 나머지 D, z ≥ 2면 OPS입니다. 맵 표는 Total, 시즌 표는 Meta score 기준입니다. 이 규칙을 직접 구현해 스냅샷 CSV의 배지 **1,728개 중 1,727개를 재현**했습니다. 다른 1개(왕의 길 아나)는 z가 거의 정확히 1인 경계값이라 서버의 반올림 전 값 차이로 보입니다.
+- **응답 필드** (맵 페이지 HTML 안에 같은 모양의 데이터가 들어 있어 확인)
+  - 맵별 영웅: `heroSlug`, `hero`(한글), `score`(= Total), `metaScore`, `fitScore`, `winRate`, `pickRate`, `adjPickRate`, `banRate`, `tierGrade`, `isOp`
+  - 시즌 전체 영웅: `hero`(한글), `role`, `subrole`(한글), `metaScore`(소수 둘째 자리까지), `winRate`, `pickRate`, `adjPickRate`, `banRate`. slug와 등급은 없습니다.
+- `heroSlug`는 owc id와 2개(`dmon`↔`d-mon`, `dva`↔`d-va`)만 다릅니다.
+- 표의 "Pick Adj." 열에 실제로 보이는 값은 `adjPickRate`가 아니라 `pickRate`입니다(캐서디 35.0, `adjPickRate`는 38.5). 프로토타입과 같게 `pickRate`를 씁니다.
+- 시즌 목록은 JS에 들어 있고 지금은 `S5_mid`(2026-11-04~)입니다. 새 시즌이 시작되면 바뀌므로 시즌 키는 매번 `/en` HTML에서 읽습니다.
+- **0단계 확인 (승인 후 2026-12-08, 요청 3건)**: `map-heroes`(전체 유저 · 그랜드마스터, 남극 반도)와 `hero-tier-season`(전체 유저)을 한 번씩 불렀습니다.
+  - 응답은 `{ map, mapMode, season, date, dateCode, heroes[54], seasons[11] }`와 `{ season, date, dateCode, heroRank[54], seasons[11] }`입니다. `date`(예: 2026-12-07)는 ATHENA 데이터 기준일이라 `meta.json`에 함께 기록합니다.
+  - 그랜드마스터에서도 영웅 54명이 모두 있었고, 검증식은 전체 유저 a = 0.801 · 최대 잔차 0.092, 그랜드마스터 a = 0.800 · 최대 잔차 0.071로 맞았습니다.
+  - `heroSlug`를 고친 id 집합이 owc와 같고, 시즌 표의 한글 이름도 모두 맵 응답의 slug로 찾아졌습니다.
+  - 나머지 티어·맵은 첫 전체 수집에서 확인합니다.
+
+### 2.5 Blizzard 공식 통계 (`/ko-kr/rates/`)
+
+- robots.txt가 막지 않습니다. 데이터는 `<blz-data-table allrows="[…]">` 속성 안의 JSON입니다(영웅마다 `winrate`, `pickrate`, `banrate`).
+- 필터: 역할, 입력(PC/콘솔), 모드(`rq` 0 빠른 대전 / 1 경쟁전), 등급(전체, 브론즈~그랜드마스터·챔피언), 맵(전체 + 31개), 지역(Americas · Asia · Europe). **Korea는 없습니다.** URL 쿼리가 서버 렌더링에 반영됩니다.
+- 메타 점수, 맵 적합도(Fit), 티어가 없어서 점수 공식에 쓸 수 없습니다. 한국 고정으로 정해졌으니 이번에는 쓰지 않습니다.
+
+### 2.6 GitHub Pages · Actions
+
+- Pages는 gzip만 합니다(brotli를 요청해도 gzip). `Cache-Control: max-age=600`.
+- `GITHUB_TOKEN`으로 push한 커밋은 `on: push` 워크플로를 실행시키지 않습니다(`workflow_dispatch`, `repository_dispatch`만 예외). 그래서 데이터 커밋 뒤 배포는 직접 호출해야 합니다.
+- 공개 레포에서 60일간 활동이 없으면 예약(schedule) 워크플로가 자동으로 꺼집니다. 매주 데이터 커밋이 생기면 저절로 해결됩니다.
+- 2026-12-08 기준 최신 버전: Vite 8.4(Node ^20.19 또는 22.12 이상), Vitest 5.1, TypeScript 7.0, `actions/checkout@v7`, `setup-node@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5`. 이 PC의 Node는 24.14입니다.
+
+---
+
+## 3. 결정할 것: 비교와 추천
+
+### 3.1 프런트엔드
+
+| 안 | 장점 | 단점 |
+|---|---|---|
+| **A. Vite + TS, 프레임워크 없음 (말씀하신 안)** | 프로토타입의 템플릿 문자열과 문구를 거의 그대로 옮길 수 있어 화면·문구를 똑같이 지키기 쉬움. 런타임 의존성 0. Vitest와 도구를 공유. `base: '/ow-pick/'`와 해시 파일명 처리 | 상태가 바뀌면 직접 다시 그려야 함(프로토타입처럼 전체 다시 그리기). 펼친 행 같은 UI 상태를 따로 기억해야 함 |
+| B. 빌드 없는 ES 모듈 + JSDoc 타입 | 빌드 단계가 없음 | 타입 검사가 약함. 캐시 무효화와 테스트 구성을 직접 해야 함 |
+| C. Vite + lit-html(템플릿만) | 자동 이스케이프, 바뀐 부분만 갱신해서 펼침·포커스가 유지됨 | 템플릿을 모두 다시 써야 함. 의존성 1개 |
+| D. Preact, Svelte 등 | 컴포넌트와 상태 관리가 편함 | 다시 쓰는 범위가 커서 화면·문구가 어긋날 위험. 화면이 하나뿐이라 얻는 게 적음 |
+
+**추천: A.** 보완할 점 세 가지:
+1. `core/`(DOM 없는 순수 로직)와 `ui/`(innerHTML 렌더)를 나눠서 점수 테스트를 DOM 없이 돌립니다.
+2. 외부 텍스트(본문, 각주, 이름)는 모두 `esc()`를 거친 뒤 각주 표시만 마크업으로 바꿉니다. 테스트로 고정합니다.
+3. 펼친 행은 `Set`으로 기억해서, 다시 그려도 펼친 상태가 유지되게 합니다.
+
+### 3.2 갱신 방식
+
+| 안 | 장점 | 단점 |
+|---|---|---|
+| **A. Actions가 main에 데이터 커밋 → 배포 (말씀하신 안)** | 데이터 변화가 git diff로 남아서 점수가 왜 바뀌었는지 추적하고 되돌리기 쉬움. 로컬 미리보기도 같은 데이터. 수집은 갱신 때 한 번뿐. 검증 실패 = 커밋 안 함이라 이전 데이터가 저절로 유지됨. 매주 커밋이 60일 비활성 문제도 막음 | 봇 커밋이 주 1개씩 쌓임(티어별 통계 9개, 약 770KB가 매주 바뀜. git이 차이만 저장해서 1년에 수십 MB 이내 예상). `GITHUB_TOKEN` push로는 배포가 실행되지 않아 `workflow_call`로 호출해야 함. main에 보호 규칙을 켜면 push가 막힘 |
+| B. 커밋 없이 배포할 때마다 데이터 생성 | 히스토리가 깨끗함 | 코드를 push할 때마다 289건을 수집하게 되어 "주 1회" 규칙과 충돌(캐시를 따로 둬야 함). 외부 사이트 장애가 곧 배포 실패. 실패했을 때 돌아갈 이전 데이터를 따로 보관해야 함(아티팩트 90일, 캐시는 7일 안 쓰면 삭제). 데이터 히스토리 없음. 60일 비활성 시 예약이 꺼짐 |
+| C. 데이터 전용 브랜치(`data`)에 커밋 | main 히스토리가 깨끗하고 데이터 히스토리도 남음 | 배포와 로컬에서 브랜치 두 개를 합쳐야 함. `GITHUB_TOKEN` 제약은 A와 같음 |
+| D. 봇이 PR을 열고 사람이 병합 | 매주 사람이 검토 | 매주 손이 감. `GITHUB_TOKEN`으로 연 PR에서는 CI가 돌지 않아 PAT나 GitHub App이 필요 |
+
+**추천: A.** 바뀐 게 있을 때만 커밋하고, 같은 실행 안에서 `deploy.yml`을 `workflow_call`로 불러 새 커밋 SHA를 배포합니다. owc 원본(4.3MB)은 커밋하지 않고 태그만 기록합니다. 티어별 통계 JSON이 곧 수집 스냅샷이므로 별도 원본 CSV는 두지 않습니다. `meta.json`의 수집일이 매주 바뀌므로 사실상 매주 커밋이 하나 생깁니다.
+
+### 3.3 통계 소스와 수집 경로 (2차 수정)
+
+| 안 | 한국 | 티어별 | 자동 | 비고 |
+|---|---|---|---|---|
+| A. ATHENA HTML만 (처음 규칙) | GitHub 러너에서는 ✕(Americas가 옴), 이 PC에서 수동 실행하면 ○ | ✕ (전체 유저만) | 한국을 원하면 ✕ | 요청 R13을 만족 못 함 |
+| **B. ATHENA `/en` HTML 1쪽 + 공개 API 288건** | ○ (`region=Korea`를 직접 지정) | ○ (9개) | ○ | `/api/`는 robots.txt가 허용. 처음 규칙을 바꿔야 함. 공개 문서가 없는 API라 바뀔 수 있음(검증이 반영을 막음) |
+| C. 헤드리스 브라우저로 ATHENA를 띄우고 드롭다운을 조작 | ○ | ○ | ○ | 결국 같은 `/api/`를 부르면서 페이지·스크립트·이미지까지 받아서 부하가 더 크고 잘 깨짐 |
+| D. Blizzard 공식 | ✕ (Asia까지) | ○ | ○ | 메타·Fit이 없어 점수 공식에 못 씀 |
+
+**추천: B.** 요청은 순차로 보내고, 3초 + 0~1초 무작위 간격, UA에 레포 주소, 주 1회로 약 17분 걸립니다. 운영자에게 `/en/contact`로 사용 사실을 알리는 것을 권합니다. **[질문 1]**
+
+### 3.4 본문 데이터 로딩
+
+2026-12-06 데이터로 잰 크기입니다(Pages는 gzip으로 보냄).
+
+| 안 | 첫 본문까지 받는 양 (gzip) | 전체 (gzip) | 복잡도 |
+|---|---|---|---|
+| A. 한 파일, 첫 화면 뒤 백그라운드로 | 1.2MB를 다 받아야 함 | 1.2MB. 데이터가 바뀌면 통째로 다시 | 낮음 |
+| **B. 영웅별 파일 54개(그 영웅 문서의 상대법 + 궁합), 필요할 때** | 1~2개. 파일당 중앙값 25KB (7~42KB) | 쓰는 만큼. 보통 50~250KB | 중간 |
+| C. 영웅별 양방향(그 영웅이 주어이거나 대상인 것 전부) | 1개. 중앙값 48KB (최대 80KB) | 같은 본문이 두 번 들어가 총량이 B의 2배 | 중간 |
+| D. 직접 압축(.br) + 브라우저에서 풀기 | 한 파일 823KB | | 높음. Pages가 이미 gzip이라 줄어드는 건 3분의 1뿐 |
+
+**추천: B.** 첫 렌더가 끝나고 브라우저가 한가할 때 1위(포커스) 영웅 파일을 미리 받고, "상대법 읽기"를 누르면 상대 영웅 파일도 받습니다. 같은 조합에서는 상대·아군 파일을 다시 씁니다. URL에 `?v=<owc 태그>`를 붙여 본문이 바뀔 때만 캐시가 무효화되게 합니다.
+
+### 3.5 (추가) 데이터 파이프라인 언어
+
+| 안 | 장점 | 단점 |
+|---|---|---|
+| **A. TypeScript (Node 24에서 `.ts`를 그대로 실행)** | 사이트와 타입·함수(`Hero`, 등급 계산 등)를 공유해서 생성 데이터와 사이트가 어긋나면 타입 오류가 남. 테스트 도구 하나(Vitest), CI 런타임 하나. Windows에서도 `npm run` 하나로 돎 | `build_data.py`와 `check_athena.py`를 옮겨 써야 함(약 150줄). 최소제곱은 numpy 대신 2×2 정규방정식으로 구현(numpy와 소수 넷째 자리까지 같은 결과 확인함) |
+| B. Python 유지 | 기존 스크립트를 그대로 씀 | CI에 Python과 numpy가 추가됨. 타입·등급 계산을 사이트와 공유할 수 없음. 테스트 도구가 둘 |
+
+**추천: A.** 옮긴 뒤 owc 2026-12-06과 스냅샷 CSV로 만든 결과가 프로토타입 JSON과 **값이 같은지** 확인합니다. 바이트 비교는 하지 않습니다(Python은 `58.0`, JS는 `58`로 씀).
+
+### 3.6 (2차 추가) 티어 선택 방식
+
+| 안 | 장점 | 단점 |
+|---|---|---|
+| **A. ATHENA처럼 여러 개 선택, 고른 티어를 평균** | ATHENA에서 같은 티어를 골랐을 때와 같은 수치·등급. 파티원 티어가 섞였을 때 유용 | 메뉴가 조금 복잡함. 여러 개 고르면 파일도 여러 개 받음(티어당 gzip 약 20KB) |
+| B. 하나만 선택 | 단순 | "ATHENA처럼"과 다름 |
+
+**추천: A.** 평균과 등급 계산은 2.4장에서 확인한 ATHENA 방식과 같게 구현합니다.
+
+---
+
+## 4. 구조
+
+### 4.1 폴더 구조
+
+```
+ow-pick/
+├─ index.html                  Vite 진입점. 프로토타입 마크업 그대로(+ 티어 선택 상자), <style>은 src/styles.css로
+├─ src/                        사이트 (브라우저)
+│  ├─ main.ts                  boot(): 데이터 로딩 → 상태 복원 → 첫 렌더 → 이벤트 연결
+│  ├─ app.ts                   상태 S, 되돌리기 기록, mutate(), render(), 이벤트 위임
+│  ├─ types.ts                 공용 타입 (사이트와 파이프라인이 같이 씀)
+│  ├─ core/                    DOM 없는 순수 로직 (단위 테스트 대상)
+│  │  ├─ score.ts              indexData, rate, pairVal, evalHero, computeRanking, weakList
+│  │  ├─ stats.ts              RANK_TIERS, toggleTier, tierLabel, gradeByZ, mergeTiers, withStats
+│  │  ├─ reasons.ts            reasons(): 이유 칩 [클래스, 문구]
+│  │  ├─ state.ts              EXAMPLE, DEF_W, norm, remapAllies, allyRoles, summary
+│  │  ├─ ko.ts                 jong, josa, cho, MU_L, SY_L, CL, fmt, f1
+│  │  └─ text.ts               parseBody(): 본문 → 문단·각주 토큰
+│  ├─ data/
+│  │  ├─ load.ts               meta, heroes, maps, 고른 티어의 stats 병렬 로딩
+│  │  └─ texts.ts              영웅별 본문 지연 로딩과 캐시
+│  ├─ ui/
+│  │  ├─ dom.ts                $, esc, icon, tierB, chipsHTML, toast
+│  │  ├─ board.ts              slotHTML, focusHTML, weakHTML, renderBoard
+│  │  ├─ tier.ts               티어 선택 상자 (체크 목록, ATHENA와 같은 선택 규칙)
+│  │  ├─ list.ts               renderList
+│  │  ├─ panel.ts              renderPanel, breakdownHTML, planHTML, 본문 펼침, bodyHTML
+│  │  ├─ picker.ts             영웅 선택 dialog (초성·영문 검색)
+│  │  ├─ weights.ts            가중치 슬라이더
+│  │  └─ stamp.ts              머리말·바닥글·통계 표의 기준 문구 (meta.json + 고른 티어)
+│  └─ styles.css               프로토타입 <style> 블록을 순서대로 모은 것 + 본문·티어 상자 스타일
+├─ public/data/                생성 데이터. 사이트가 fetch함. 갱신 워크플로가 커밋
+│  ├─ meta.json  heroes.json  maps.json
+│  ├─ stats/<tier>.json        9개: all, bronze, silver, gold, platinum, emerald, diamond, master, grandmaster
+│  └─ text/<heroId>.json       54개
+├─ scripts/                    데이터 파이프라인 (Node 24로 .ts를 그대로 실행)
+│  ├─ config.ts                기대값(54, 31, 티어 9), id·slug 매핑, UA, 요청 간격
+│  ├─ lib/http.ts              politeFetch(): 요청 간격, 재시도, UA
+│  ├─ lib/fit.ts               fit3(): Total ≈ a·Meta + b·Fit + c
+│  ├─ lib/io.ts                dumpLines(): 레코드 한 줄씩, LF / 임시 폴더에 쓰고 교체
+│  ├─ fetch-owc.ts             최신 guide-data 릴리스 → JSON 2개만 추출 (.cache/owc/<tag>/)
+│  ├─ athena.ts                /en HTML 1쪽 + /api 288건 → 티어별 통계
+│  ├─ parse-athena.ts          /en HTML에서 시즌 키, 영문 이름·역할 읽기 (순수 함수)
+│  ├─ build-data.ts            owc + 티어별 통계 → public/data/* (build_data.py 이식)
+│  ├─ validate-data.ts         검증 (함수 겸 CLI)
+│  └─ update-data.ts           수집 → 변환 → 검증 → 교체 (주간 작업 진입점)
+├─ tests/
+│  ├─ fixtures/snapshot-2026-12-08/   heroes.json, maps.json (프로토타입 사본) + athena CSV
+│  ├─ fixtures/owc-mini/       영웅 3명·맵 2개짜리 owc 축소판
+│  ├─ fixtures/athena/         구조만 흉내 낸 작은 HTML·API 응답
+│  └─ score / stats / text / parse-athena / build-data / validate .test.ts
+├─ .github/workflows/          deploy.yml, update-data.yml
+├─ prototype/                  참고용 원본 (수정하지 않음)
+├─ docs/PLAN.md
+├─ LICENSE (코드)  LICENSE-DATA.md (데이터)  README.md
+├─ package.json  package-lock.json  tsconfig.json  tsconfig.node.json  vite.config.ts
+└─ .gitattributes (LF 고정)  .gitignore (node_modules/, dist/, .cache/)
+```
+
+### 4.2 모듈 사이 호출
+
+| 모듈 | 부르는 것 | 불리는 곳 |
+|---|---|---|
+| `main.ts` | `load.ts`, `state.norm`, `app.render`, `texts.setTextListener` | 페이지 진입 |
+| `app.ts` | `stats.mergeTiers/withStats` → `score.indexData/computeRanking`, `ui/*` 렌더 함수 | 이벤트, 통계·본문 로딩 완료 |
+| `ui/tier.ts` | `stats.toggleTier/tierLabel`, `app.mutate` | 티어 상자 클릭 |
+| `ui/panel.ts` | `score.pairVal/rate`, `reasons`, `texts.ensureText/textStatus`, `core/text.parseBody` | `app.render` |
+| `update-data.ts` | `fetch-owc` → `athena`(→ `parse-athena`, `http`, `stats.gradeByZ`) → `build-data` → `validate-data` | `npm run data:update`, 주간 워크플로 |
+| `validate-data.ts` | `lib/fit` | `update-data`, `npm run validate:data`, 배포 워크플로 |
+
+### 4.3 호출 흐름
+
+```
+[매주 · update-data.yml]
+  fetch-owc ───────► .cache/owc/<tag>/src/data/{overwatch,guide}.json   (이미지는 풀지 않음)
+  athena ──────────► /en HTML 1쪽: 시즌 키(S5_mid), 영문 이름·역할
+       │             /api 9티어 × (hero-tier-season 1 + map-heroes 31) = 288건
+       │             region=Korea, mode=competitive, 순차, 3~4초 간격 (약 17분)
+       ▼
+  build-data ──────► (임시 폴더) heroes.json, maps.json, stats/<tier>.json ×9, text/<id>.json ×54, meta.json
+       ▼
+  validate-data ── 오류 ──► exit 1: 아무것도 바꾸지 않음 → 워크플로 실패 알림 메일
+       │ 통과
+       ▼
+  public/data/ 교체 → (바뀐 게 있으면) commit & push
+       ▼
+  deploy.yml (workflow_call, 새 SHA): typecheck → test → validate:data → vite build → Pages
+
+[브라우저]
+  main.boot()
+    ├─ localStorage 'owpick.v1'에서 고른 티어를 먼저 읽음 (없으면 전체 유저)
+    ├─ load: meta · heroes · maps · stats/<고른 티어>.json 병렬 fetch
+    ├─ mergeTiers(고른 티어들) → withStats(기본 데이터, 통계) → indexData()   ← 프로토타입 모양
+    ├─ state: norm()
+    └─ app.render()
+         ├─ computeRanking() → 후보마다 evalHero()    (점수 코드는 프로토타입 그대로)
+         ├─ renderBoard / renderList / renderPanel     (등급·통계만으로 첫 화면 완성)
+         └─ (브라우저가 한가할 때) ensureText(포커스 영웅)
+  이벤트 → mutate() → save() → render()
+  티어 변경 → 없는 stats 파일만 받고 → 다시 합쳐서 render()
+  '상대법 읽기' → ensureText(내 영웅), ensureText(상대) → 도착하면 패널만 다시 그림
+```
+
+---
+
+## 5. 데이터 스키마
+
+**[변경]** 프로토타입은 `heroes.json`, `maps.json` 안에 통계가 들어 있었습니다. 티어가 9개가 되면서 통계를 `stats/<tier>.json`으로 떼어 냅니다. 브라우저에서 `withStats()`가 다시 붙여 **프로토타입과 같은 `Hero`, `MapRec` 모양**을 만들기 때문에 점수 코드와 테스트 스냅샷은 그대로 씁니다.
+
+```ts
+// src/types.ts (발췌)
+export type Role = 'tank' | 'damage' | 'support';
+export type Side = 'atk' | 'def';
+export type HeroId = string;   // owc id. 예: 'cassidy', 'soldier-76'
+export type MapId = string;    // owc id(한글). 예: '남극-반도'
+export type Tier = 'OPS' | 'S' | 'A' | 'B' | 'C' | 'D';      // 영웅 등급 배지
+export type RankTier = 'All' | 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Emerald' | 'Diamond' | 'Master' | 'Grandmaster';
+
+/** heroes.json의 한 줄 (통계 없음). 배열 순서 = owc 영웅 순서(역할별).
+ *  mu·sy의 i번째 글자 = 이 영웅 문서가 heroes[i]를 평가한 등급 */
+export interface HeroBase {
+  id: HeroId; name: string; en: string; role: Role; sub: string; page: string;
+  mu: string; // 상성 '0'~'4' = 매우 불리~매우 유리, '.' = 평가 없음
+  sy: string; // 궁합 '0'~'4' = 매우 나쁨~매우 좋음, '.' = 평가 없음
+}
+
+/** maps.json의 한 줄 (통계 없음) */
+export interface MapBase {
+  id: MapId; name: string; mode: string; slug: string; page: string;
+  sym: boolean;           // 공격·수비 추천이 같으면 true (공수 구분 없는 맵)
+  atk: Rec[]; def: Rec[]; // 나무위키 추천 픽 [영웅, 메모]
+}
+export type Rec = [HeroId, string | null];
+
+/** [등급, Total, Meta score, Fit, Win%, Pick%, Ban%] — 프로토타입 st와 같음 */
+export type MapStat = [Tier, number, number, number, number, number, number];
+/** [등급, Meta score, Win%, Pick%, Ban%] */
+export type SeasonStat = [Tier, number, number, number, number];
+
+/** public/data/stats/<tier>.json: ATHENA 한국 · 경쟁전 · 그 티어 */
+export interface TierStats {
+  tier: RankTier;
+  overall: Record<HeroId, SeasonStat>;                // 시즌 전체
+  maps: Record<string, Record<HeroId, MapStat>>;      // 키 = 맵 slug
+}
+
+/** 브라우저에서 합친 모양 = 프로토타입 heroes.json / maps.json 한 줄 */
+export type Hero = HeroBase & { tier: Tier; meta: number; win: number; pick: number; ban: number };
+export type MapRec = MapBase & { st: Record<HeroId, MapStat> };
+
+/** public/data/text/<heroId>.json: 이 영웅 문서의 본문. 본문이 있는 대상만 */
+export interface HeroText {
+  id: HeroId;
+  mu: Record<HeroId, TextEntry>; // 대상 영웅 → 상대법
+  sy: Record<HeroId, TextEntry>; // 대상 영웅 → 궁합
+}
+export interface TextEntry {
+  b: string;    // 본문. {{fn:N}}(0부터)은 그대로, 문단은 \n
+  n?: string[]; // 각주. n[N]이 {{fn:N}}의 내용
+}
+
+/** public/data/meta.json: 화면의 출처 기준 문구와 캐시 무효화에 씀 */
+export interface DataMeta {
+  schema: 1;
+  builtAt: string;                              // ISO 시각
+  owc: { tag: string; updatedAt: string };      // 'guide-data-2026-12-06', '2026-12-06'
+  athena: {
+    region: 'Korea';                            // 고정
+    season: string; seasonKey: string;          // 'S5 Mid', 'S5_mid'
+    mode: 'Competitive';                        // 고정
+    tiers: RankTier[];                          // 받은 티어 9개
+    collectedAt: string;                        // '2026-12-15'
+  };
+  counts: { heroes: number; maps: number; muTexts: number; syTexts: number };
+}
+
+/** localStorage 'owpick.v1': 프로토타입 State + tiers */
+export interface State {
+  map: MapId | ''; side: Side; role: Role;
+  allies: (HeroId | null)[]; enemies: (HeroId | null)[]; bans: HeroId[];
+  weights: Record<'counter' | 'meta' | 'map' | 'syn', number>;
+  pool: HeroId[]; poolOnly: boolean; sel: HeroId | null; example: boolean;
+  tiers: RankTier[];                            // 새 필드. 없으면 ['All']
+}
+```
+
+파일 예 (한 줄에 레코드 하나라서 git diff가 영웅·맵 단위로 보임):
+
+```
+public/data/stats/diamond.json
+{"tier":"Diamond","overall":{
+"d-va":["C",44.12,45.1,5.2,3.0],
+…
+},"maps":{
+"antarctic-peninsula":{"junker-queen":["S",58.9,58.7,96.2,55.7,10.2,10.1],…},
+…
+}}
+
+public/data/text/cassidy.json
+{"id":"cassidy","mu":{
+"d-va":{"b":"캐서디의 운영 중 핵심을 담당하는 섬광탄의 존재가 … 상대하기 어려운 적이다.{{fn:0}} 또한 …","n":["황야의 무법자, 섬광탄, 피스키퍼 모든 공격기가 …"]},
+"d-mon":{"b":"…"}
+},"sy":{
+"ana":{"b":"…"}
+}}
+```
+
+(stats 값은 예시입니다.) 값은 API가 준 정밀도 그대로(소수 첫째~둘째 자리) 저장합니다. 티어 파일 하나는 원본 약 85KB, gzip 약 20KB입니다.
+
+---
+
+## 6. 점수 공식 (프로토타입과 같음)
+
+후보 c = 내 역할 영웅 중 우리 팀·밴이 아닌 영웅. 등급 글자 → 점수: `0`→−2, `1`→−1, `2`→0, `3`→+1, `4`→+2, `.`→없음.
+
+```
+상성  (상대가 1명 이상일 때)
+  v_e  = 평균( mu(c→e), −mu(e→c) )      있는 값만. e = c(미러)는 제외
+  상성 = clamp( 평균_e(v_e) / 0.6, −2, 2 )   평가가 하나도 없으면 평균 0
+
+시너지 (아군이 1명 이상일 때)
+  v_a    = 평균( sy(c→a), sy(a→c) )
+  시너지 = clamp( 평균_a(v_a) / 0.5, −2, 2 )
+
+메타   = clamp( (M − 50) / 6, −2, 2 )    M = 맵을 골랐으면 그 맵 Meta score, 아니면 시즌 Meta score
+맵     = clamp( (Fit − 50) / 45 + 0.4·[현재 공수의 나무위키 추천 픽], −2, 2 )   맵을 골랐을 때만
+
+total = Σ w_k·x_k / Σ w_k                 들어간 항목만. 기본 w = 상성 40 · 메타 25 · 맵 20 · 시너지 15
+점수  = round( clamp(50 + 25·total, 0, 100) )
+정렬  = total 내림차순, 같으면 시즌 Meta score 내림차순
+```
+
+M, Fit, 시즌 Meta, 밴률, 등급 배지는 모두 **고른 티어의 값**입니다. 여러 개를 골랐으면 그 평균입니다(7.2장).
+
+예: 캐서디 = (40×0.833 + 25×0.767 + 20×1.471 + 15×1.000) / 100 = 0.969 → 50 + 25×0.969 = 74.2 → **74**
+
+---
+
+## 7. 화면에서 바뀌는 것 (이것만 바뀝니다)
+
+### 7.1 본문 펼침
+
+상대별 상성 목록의 각 행에 있던 "상대법 읽기" **링크**가 행 아래를 펼치는 **버튼**이 됩니다. 아군 목록의 "궁합 읽기"도 같습니다.
+
+```
+┌ [불리] vs 트레이서                                      [상대법 읽기] ┐
+│        캐서디 문서: 불리 · 트레이서 문서: 트레이서 유리                │
+├─ 펼친 뒤 ─────────────────────────────────────────────────────────┤
+│ 캐서디 문서                                                          │
+│   본문 문단 … [1] …                                                  │
+│   1. 각주 내용                                                       │
+│ 트레이서 문서                                                         │
+│   본문 문단 …                                                        │
+│ 출처: 나무위키 캐서디 · 트레이서 문서 (CC BY-NC-SA 2.0 KR)              │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+- `<button class="rd" aria-expanded aria-controls>`. 펼치면 버튼 문구가 "접기"로 바뀝니다.
+- 한쪽 문서에 본문이 없으면 그 자리에 "이 문서에는 본문이 없어요.", 둘 다 없으면 "나무위키에 이 조합의 본문이 없어요."
+- 받는 중에는 "본문 불러오는 중…". 실패하면 "본문을 불러오지 못했어요." 옆에 지금의 OWC 원문 링크를 대신 보여 줍니다.
+- 펼친 행은 다시 그려도 유지되고, 포커스 영웅이 바뀌면 접힙니다. 저장(localStorage)은 하지 않습니다.
+
+### 7.2 티어 선택 (2차 추가)
+
+1위 카드 위쪽 입력 칸에 "티어" 줄을 맵 바로 아래에 추가합니다.
+
+```
+┌ 맵 ─────────────────────────────────┐
+│ [남극 반도                      ▾]   │
+├ 티어 ───────────────────────────────┤
+│ [다이아몬드 · 마스터            ▾]   │  ← 누르면 아래 목록이 열림
+│   ☐ 전체 유저                        │
+│   ☐ 브론즈   ☐ 실버     ☐ 골드        │
+│   ☐ 플래티넘 ☐ 에메랄드              │
+│   ☑ 다이아몬드 ☑ 마스터              │
+│   ☐ 그랜드마스터+                    │
+├ 공수 ──────────────┬ 내 역할 ────────┤
+│ [공격][수비]        │ [탱커][딜러][지원]│
+└────────────────────┴─────────────────┘
+```
+
+- 선택 규칙은 ATHENA와 같습니다. "전체 유저"를 누르면 그것만 남고, 다른 티어는 켜고 끄며, 다 끄면 "전체 유저"로 돌아갑니다.
+- 상자에 보이는 문구도 ATHENA와 같습니다. 1개면 이름, 2개면 "A · B", 3개 이상이면 "n개 티어".
+- 여러 개를 고르면 영웅·맵마다 각 값을 단순 평균하고, 등급(OPS~D)은 평균값으로 다시 매깁니다(2.4장 규칙). 한 개만 고르면 ATHENA가 준 등급을 그대로 씁니다.
+- 바꾸면 되돌리기 기록에 남고(`mutate`), localStorage에 저장됩니다. 필요한 티어 파일이 아직 없으면 받는 동안 이전 결과를 그대로 보여 주고, 도착하면 다시 그립니다.
+- 랭크 엠블럼 이미지는 쓰지 않습니다(블리자드 이미지). 글자와 체크 상자만 씁니다.
+- 접근성: `<details>`/`<summary>` 안에 체크 상자 목록(`<fieldset>`). Esc를 누르거나 바깥을 누르면 닫힙니다.
+
+### 7.3 바뀌는 문구 전체
+
+| 위치 | 지금 | 바뀜 |
+|---|---|---|
+| 상대 행 버튼 | `상대법 읽기` (OWC 링크) | `상대법 읽기` / 펼치면 `접기` (버튼) |
+| 아군 행 버튼 | `궁합 읽기` (OWC 링크) | `궁합 읽기` / 펼치면 `접기` (버튼) |
+| 상대 목록 아래 안내 | 위험한 상대부터 정렬했어요. 상대법 본문은 나무위키 서술을 모아 둔 OWC에서 원문으로 열립니다. | 위험한 상대부터 정렬했어요. 상대법 읽기를 누르면 두 영웅의 나무위키 문서 서술을 바로 보여 줍니다. |
+| 상대가 없을 때 | …상대별 상성과 상대법 링크가 여기에 나옵니다. | …상대별 상성과 상대법이 여기에 나옵니다. |
+| 게임 플랜 · 조심할 대상 (도와줄 아군이 없을 때) | 정면 대결은 피하고, 아래 링크로 {영웅} 상대법을 먼저 읽어 두세요. | 정면 대결은 피하고, 아래에서 {영웅} 상대법을 먼저 읽어 두세요. |
+| 머리말 출처 줄 | 상성·운영법 나무위키 (2026-12-06 수집) · 통계 OW ATHENA S5 Mid, Americas 경쟁전 | 상성·운영법 나무위키 ({owc 날짜} 수집) · 통계 OW ATHENA {시즌}, 한국 경쟁전 · {티어 문구} ({수집일} 수집) |
+| 맵·통계 표 아래 (새 줄) | | 한국 · 경쟁전 · {티어 문구} 기준 |
+| 바닥글 1문단 가운데 | …2026-12-06 데이터 릴리스를 썼고, 상대법·궁합 본문은 OWC 상성 선택기에서 원문으로 열립니다. | …{owc 날짜} 데이터 릴리스를 썼고, 상대법·궁합 본문도 이 데이터에서 가져와 이 페이지에 보여 줍니다. (뒤 문장 "나무위키 평가는 패치 이전 내용이…"는 그대로) |
+| 바닥글 2문단 | 시즌 통계(…): OW ATHENA, S5 Mid · Americas · 경쟁전 기준, 2026-12-08 수집. | 시즌 통계(…): OW ATHENA, {시즌} · 한국 · 경쟁전 기준(티어는 위에서 선택), {수집일} 수집. |
+| 조합 복사 첫 줄 | [오버워치 픽 추천] 맵: … · 내 역할: … | [오버워치 픽 추천] 맵: … · 내 역할: … · 티어: {티어 문구} (점수가 티어에 따라 달라져서) |
+| 티어 상자 (새) | | 라벨 `티어`, 항목 전체 유저 / 브론즈 / 실버 / 골드 / 플래티넘 / 에메랄드 / 다이아몬드 / 마스터 / 그랜드마스터+, 2개 이상이면 `n개 티어`, 받는 중 `통계 불러오는 중…` |
+| 본문 (새) | | 본문 불러오는 중… / 본문을 불러오지 못했어요. / 이 문서에는 본문이 없어요. / 나무위키에 이 조합의 본문이 없어요. / {영웅} 문서 / 출처: 나무위키 {영웅} · {영웅} 문서 (CC BY-NC-SA 2.0 KR) |
+
+### 7.4 그대로인 것
+
+보드, 1위 카드, 순위 목록, 이유 칩, 점수 분해, 게임 플랜의 나머지 문장, 맵·통계 표의 행과 열, 링크 줄(나무위키 문서, OWC 상성표, OW ATHENA), 영웅 선택 창, 가중치, 되돌리기, 예시 조합, 저장 키 `owpick.v1`, 폰트(Black Han Sans, Pretendard CDN), 직접 그린 SVG 아이콘.
+
+---
+
+## 8. 핵심 함수 시그니처와 코드 스케치
+
+### 8.1 `src/core/score.ts`: 프로토타입 계산을 그대로, 전역 대신 인자로
+
+```ts
+import type { GameData, Hero, MapRec, HeroId, Side, Eval, ScoreInput, RankInput, WeightKey } from '../types.ts';
+
+const DIG: Record<string, number> = { '0': -2, '1': -1, '2': 0, '3': 1, '4': 2 };
+export const DEF_W = { counter: 40, meta: 25, map: 20, syn: 15 } as const;
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+export function indexData(heroes: Hero[], maps: MapRec[]): GameData {
+  const by: GameData['by'] = {}, ix: GameData['ix'] = {}, mapBy: GameData['mapBy'] = {};
+  heroes.forEach((h, i) => { by[h.id] = h; ix[h.id] = i; });
+  maps.forEach(m => { mapBy[m.id] = m; });
+  return { heroes, maps, by, ix, mapBy };
+}
+
+/** a 문서가 b를 평가한 값 (−2~+2). 평가가 없으면 null */
+export function rate(d: GameData, a: HeroId, b: HeroId, key: 'mu' | 'sy'): number | null {
+  const c = d.by[a][key][d.ix[b]];
+  return c === undefined || c === '.' ? null : DIG[c];
+}
+
+/** 두 문서 평가의 평균. 상성은 b 문서의 평가를 뒤집어(flip) a 기준으로 맞춤 */
+export function pairVal(d: GameData, a: HeroId, b: HeroId, key: 'mu' | 'sy', flip: boolean): number | null {
+  const x = rate(d, a, b, key);
+  let y = rate(d, b, a, key);
+  if (y !== null && flip) y = -y;
+  const v = [x, y].filter((z): z is number => z !== null);
+  return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
+}
+
+export const sideRecs = (m: MapRec, side: Side) => (m.sym || side === 'atk' ? m.atk : m.def);
+
+export function evalHero(d: GameData, s: ScoreInput, c: HeroId): Eval {
+  const comp: Eval['comp'] = {}, det: Eval['det'] = { enemies: [], allies: [] };
+  const en = s.enemies.filter((x): x is HeroId => !!x), al = s.allies.filter((x): x is HeroId => !!x);
+  if (en.length) {
+    let sum = 0, n = 0;
+    for (const e of en) {
+      if (e === c) { det.enemies.push({ id: e, v: null, mirror: true }); continue; }
+      const v = pairVal(d, c, e, 'mu', true);
+      det.enemies.push({ id: e, v });
+      if (v !== null) { sum += v; n++; }
+    }
+    det.cMean = n ? sum / n : 0; det.cN = n;
+    comp.counter = clamp(det.cMean / 0.6, -2, 2);
+  }
+  if (al.length) { /* 상성과 같은 방식: pairVal(…, 'sy', false), ÷ 0.5 → comp.syn */ }
+  const m = d.mapBy[s.map];
+  if (m) {
+    const st = m.st[c];
+    det.st = st; det.rec = sideRecs(m, s.side).find(r => r[0] === c) ?? null;
+    comp.meta = clamp((st[2] - 50) / 6, -2, 2);
+    comp.map = clamp((st[3] - 50) / 45 + (det.rec ? 0.4 : 0), -2, 2);
+  } else comp.meta = clamp((d.by[c].meta - 50) / 6, -2, 2);
+  let tw = 0, tot = 0;
+  for (const k of Object.keys(comp) as WeightKey[]) { tw += s.weights[k]; tot += s.weights[k] * comp[k]!; }
+  const total = tw ? tot / tw : 0;
+  return { id: c, rank: 0, comp, det, total, score: Math.round(clamp(50 + 25 * total, 0, 100)) };
+}
+
+export function computeRanking(d: GameData, s: RankInput): { ranking: Eval[]; visible: Eval[] } {
+  const ranking = d.heroes
+    .filter(h => h.role === s.role && !s.allies.includes(h.id) && !s.bans.includes(h.id))
+    .map(h => evalHero(d, s, h.id))
+    .sort((a, b) => b.total - a.total || d.by[b.id].meta - d.by[a.id].meta);
+  ranking.forEach((r, i) => { r.rank = i + 1; });
+  return { ranking, visible: s.poolOnly ? ranking.filter(r => s.pool.includes(r.id)) : ranking };
+}
+```
+
+`ScoreInput`은 `State`에서 `map, side, allies, enemies, weights`만, `RankInput`은 여기에 `role, bans, pool, poolOnly`를 더한 것입니다.
+
+### 8.2 `src/core/stats.ts`: 티어 선택·평균·등급 (2차 추가)
+
+```ts
+export const RANK_TIERS = ['All', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Emerald', 'Diamond', 'Master', 'Grandmaster'] as const;
+export const TIER_LABEL: Record<RankTier, string> = {
+  All: '전체 유저', Bronze: '브론즈', Silver: '실버', Gold: '골드', Platinum: '플래티넘',
+  Emerald: '에메랄드', Diamond: '다이아몬드', Master: '마스터', Grandmaster: '그랜드마스터+',
+};
+
+/** ATHENA와 같은 규칙: '전체 유저'는 단독, 나머지는 켜고 끔, 다 끄면 '전체 유저' */
+export function toggleTier(cur: RankTier[], t: RankTier): RankTier[] {
+  if (t === 'All') return ['All'];
+  const rest = cur.filter(x => x !== 'All');
+  if (!rest.includes(t)) return [...rest, t];
+  const left = rest.filter(x => x !== t);
+  return left.length ? left : ['All'];
+}
+
+/** 1개: 이름 · 2개: 'A · B' · 3개 이상: 'n개 티어' */
+export const tierLabel = (ts: RankTier[]) =>
+  ts.length === 1 ? TIER_LABEL[ts[0]] : ts.length === 2 ? ts.map(t => TIER_LABEL[t]).join(' · ') : `${ts.length}개 티어`;
+
+/** IQR 1.5배 밖 값을 뺀 평균·표준편차로 z점수 → 등급. 스냅샷 배지 1,728개 중 1,727개 재현 */
+export function gradeByZ(values: number[]): Tier[] {
+  const s = [...values].sort((a, b) => a - b);
+  const q = (p: number) => { const r = (s.length - 1) * p, lo = Math.floor(r), hi = Math.ceil(r); return s[lo] + (s[hi] - s[lo]) * (r - lo); };
+  const q1 = q(0.25), q3 = q(0.75), iqr = q3 - q1;
+  const kept = values.filter(v => v >= q1 - 1.5 * iqr && v <= q3 + 1.5 * iqr);
+  const u = kept.length ? kept : values;
+  const mean = u.reduce((a, b) => a + b, 0) / u.length;
+  const sd = Math.sqrt(u.reduce((a, b) => a + (b - mean) ** 2, 0) / u.length) || 1;
+  return values.map(v => {
+    const z = (v - mean) / sd;
+    return z >= 2 ? 'OPS' : z >= 1 ? 'S' : z >= 0.5 ? 'A' : z >= -0.5 ? 'B' : z >= -1.5 ? 'C' : 'D';
+  });
+}
+
+/** 여러 티어 → 영웅·맵마다 단순 평균 (ATHENA와 같음). 등급은 평균값으로 다시 매김:
+ *  시즌은 Meta score, 맵은 Total 기준. 한 개면 그대로 돌려줌 */
+export function mergeTiers(list: TierStats[]): TierStats { /* … */ }
+
+/** 기본 데이터 + 통계 → 프로토타입 모양 Hero[], MapRec[] (점수 코드가 그대로 씀) */
+export function withStats(heroes: HeroBase[], maps: MapBase[], st: TierStats): { heroes: Hero[]; maps: MapRec[] } {
+  return {
+    heroes: heroes.map(h => { const [tier, meta, win, pick, ban] = st.overall[h.id]; return { ...h, tier, meta, win, pick, ban }; }),
+    maps: maps.map(m => ({ ...m, st: st.maps[m.slug] })),
+  };
+}
+```
+
+### 8.3 `src/core/text.ts` + `src/ui/panel.ts`: 본문과 각주
+
+```ts
+export type Seg = { t: 'text'; v: string } | { t: 'fn'; n: number }; // n은 1부터
+
+/** 본문을 문단으로 나누고 {{fn:N}}을 각주 번호 N+1로 바꾼 토큰 배열 */
+export function parseBody(body: string): Seg[][] {
+  return body.split(/\n+/).filter(p => p.trim()).map(p => {
+    const out: Seg[] = [];
+    let last = 0;
+    for (const m of p.matchAll(/\{\{fn:(\d+)\}\}/g)) {
+      if (m.index > last) out.push({ t: 'text', v: p.slice(last, m.index) });
+      out.push({ t: 'fn', n: Number(m[1]) + 1 });
+      last = m.index + m[0].length;
+    }
+    if (last < p.length) out.push({ t: 'text', v: p.slice(last) });
+    return out;
+  });
+}
+
+// ui/panel.ts: 글자는 모두 esc()를 거치고, 각주 표시만 마크업
+export function bodyHTML(e: TextEntry): string {
+  const paras = parseBody(e.b)
+    .map(segs => `<p>${segs.map(s => (s.t === 'text' ? esc(s.v) : `<sup class="fnr">[${s.n}]</sup>`)).join('')}</p>`)
+    .join('');
+  const notes = e.n?.length ? `<ol class="fns">${e.n.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '';
+  return paras + notes;
+}
+```
+
+### 8.4 `src/data/texts.ts`: 영웅별 본문 지연 로딩
+
+```ts
+type TextState = { state: 'loading' } | { state: 'ok'; data: HeroText } | { state: 'error' };
+const store = new Map<HeroId, TextState>();
+let notify = () => {};
+export const setTextListener = (fn: () => void) => { notify = fn; };
+export const textStatus = (id: HeroId) => store.get(id);
+
+/** 아직 없거나 실패했던 파일만 받음. 끝나면 notify() → 패널만 다시 그림 */
+export function ensureText(id: HeroId, version: string): void {
+  const cur = store.get(id);
+  if (cur && cur.state !== 'error') return;
+  store.set(id, { state: 'loading' });
+  fetch(`${import.meta.env.BASE_URL}data/text/${id}.json?v=${encodeURIComponent(version)}`)
+    .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<HeroText>; })
+    .then(data => { store.set(id, { state: 'ok', data }); }, () => { store.set(id, { state: 'error' }); })
+    .finally(notify);
+}
+```
+
+`src/data/load.ts`는 `meta.json`, `heroes.json`, `maps.json`, 고른 티어의 `stats/<tier>.json`을 동시에 받습니다. `meta`, `heroes`, `maps`는 `cache: 'no-cache'`(ETag로 재검증), stats는 `?v=<수집일>`을 붙입니다. 티어 파일도 본문처럼 한 번 받은 것은 기억해 둡니다.
+
+### 8.5 `scripts/lib/http.ts`: 예의 바른 요청
+
+```ts
+export const UA = 'ow-pick-data-bot/1.0 (+https://github.com/kimmn138/ow-pick)';
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+let lastAt = 0;
+
+/** 요청 사이 최소 gapMs(+0~1초 무작위)를 두고, 429·5xx는 최대 2번 재시도(Retry-After 존중) */
+export async function politeFetch(url: string, accept: string, { gapMs = 3000, retries = 2 } = {}): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const wait = lastAt + gapMs + Math.random() * 1000 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastAt = Date.now();
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept }, signal: AbortSignal.timeout(30_000) });
+    if (res.ok) return res.text();
+    if (attempt < retries && (res.status === 429 || res.status >= 500)) {
+      const ra = Number(res.headers.get('retry-after'));
+      await sleep(ra > 0 ? ra * 1000 : 15_000 * (attempt + 1));
+      continue;
+    }
+    throw new Error(`GET ${url} → ${res.status}`); // 403(차단 등)은 재시도 없이 전체 실패
+  }
+}
+```
+
+### 8.6 `scripts/fetch-owc.ts`: 최신 릴리스에서 JSON 두 개만
+
+```ts
+const TAG = /^guide-data-(\d{4}-\d{2}-\d{2})$/;
+
+export async function latestGuideRelease(token?: string): Promise<{ tag: string; date: string; assetUrl: string }> {
+  const res = await fetch('https://api.github.com/repos/scarf005/owc/releases?per_page=30', {
+    headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }) },
+  });
+  if (!res.ok) throw new Error(`owc 릴리스 목록 ${res.status}`);
+  const list = (await res.json()) as GhRelease[];
+  const cands = list
+    .filter(r => !r.draft && !r.prerelease && TAG.test(r.tag_name))
+    .map(r => ({ tag: r.tag_name, date: TAG.exec(r.tag_name)![1], asset: r.assets.find(a => a.name === 'guide-data.tar.gz') }))
+    .filter(r => r.asset)
+    .sort((a, b) => b.date.localeCompare(a.date)); // API 순서 대신 태그 날짜로 정렬
+  if (!cands.length) throw new Error('guide-data 릴리스를 찾지 못함');
+  return { tag: cands[0].tag, date: cands[0].date, assetUrl: cands[0].asset!.browser_download_url };
+}
+
+/** .cache/owc/<tag>/src/data/{overwatch,guide}.json 준비. 이미지 등 나머지는 풀지 않음 */
+export async function fetchOwc(cacheDir: string, token?: string): Promise<{ tag: string; date: string; dir: string }> {
+  const r = await latestGuideRelease(token);
+  const dir = path.join(cacheDir, r.tag);
+  if (!existsSync(path.join(dir, 'src/data/guide.json'))) {
+    mkdirSync(dir, { recursive: true });
+    const tgz = path.join(dir, 'guide-data.tar.gz');
+    writeFileSync(tgz, Buffer.from(await (await fetch(r.assetUrl, { headers: { 'User-Agent': UA } })).arrayBuffer()));
+    execFileSync('tar', ['-xzf', tgz, '-C', dir, 'src/data/overwatch.json', 'src/data/guide.json']); // 이름을 지정해 두 개만
+  }
+  return { ...r, dir };
+}
+```
+
+### 8.7 `scripts/athena.ts` + `scripts/parse-athena.ts`: 한국 · 티어별 통계 (2차 수정)
+
+```ts
+const BASE = 'https://www.ow-athena.com';
+const REGION = 'Korea', MODE = 'competitive';
+const idOf = (slug: string) => ({ dmon: 'd-mon', dva: 'd-va' })[slug] ?? slug;  // ATHENA slug → owc id
+
+export async function fetchAthena(mapSlugs: string[]): Promise<AthenaSnapshot> {
+  // 1) HTML 1쪽: 시즌 키와 영문 이름·역할 (지역과 무관한 정보만 씀)
+  const home = parseHome(await politeFetch(`${BASE}/en`, 'text/html'));
+  // 2) 티어마다 맵 31개 + 시즌 전체 1개
+  const tiers = {} as Record<RankTier, TierStats>;
+  for (const tier of RANK_TIERS) {
+    const q = `region=${REGION}&tier=${tier}&season=${home.seasonKey}&mode=${MODE}`;
+    const maps: TierStats['maps'] = {}, koToId = new Map<string, HeroId>();
+    for (const slug of mapSlugs) {
+      const { heroes } = JSON.parse(await politeFetch(`${BASE}/api/map-heroes?${q}&map=${slug}`, 'application/json')) as { heroes: ApiMapHero[] };
+      maps[slug] = Object.fromEntries(heroes.map(h => {
+        koToId.set(h.hero, idOf(h.heroSlug));
+        // 표의 'Pick Adj.' 열에 보이는 값은 pickRate
+        return [idOf(h.heroSlug), [h.isOp ? 'OPS' : h.tierGrade, h.score, h.metaScore, h.fitScore, h.winRate, h.pickRate, h.banRate]];
+      }));
+    }
+    const { heroRank } = JSON.parse(await politeFetch(`${BASE}/api/hero-tier-season?${q}`, 'application/json')) as { heroRank: ApiHeroRank[] };
+    const grades = gradeByZ(heroRank.map(h => h.metaScore)); // 시즌 등급은 응답에 없어서 ATHENA와 같은 규칙으로 계산
+    const overall = Object.fromEntries(heroRank.map((h, i) => {
+      const id = koToId.get(h.hero);
+      if (!id) throw new Error(`시즌 표의 영웅 이름을 맵 응답에서 찾지 못함: ${h.hero}`);
+      return [id, [grades[i], h.metaScore, h.winRate, h.pickRate, h.banRate]];
+    }));
+    tiers[tier] = { tier, overall, maps };
+  }
+  return {
+    source: { region: REGION, season: home.seasonLabel, seasonKey: home.seasonKey, mode: 'Competitive', collectedAt: todayKST() },
+    names: home.names, // id → { en, sub }
+    tiers,
+  };
+}
+
+// parse-athena.ts (node-html-parser)
+/** /en HTML → 시즌 키·이름과 영문 이름·역할. 구조가 바뀌면 예외 */
+export function parseHome(html: string): { seasonKey: string; seasonLabel: string; names: Record<HeroId, { en: string; sub: string }> } {
+  // select#home-hero-rank-season option[selected] → value 'S5_mid', 글자 'S5 Mid'
+  // table.rank-table의 .rank-hero-name(영문), .rank-hero-role-sub(영문 역할) → 영문 이름 규칙(build_data.py의 NAME2ID)으로 id
+}
+```
+
+`scripts/config.ts`의 맵 slug 31개는 `build_data.py`의 `SLUG` 표를 옮깁니다.
+
+### 8.8 `scripts/lib/fit.ts` + `scripts/validate-data.ts`
+
+```ts
+/** y ≈ a·x1 + b·x2 + c 최소제곱. 평균을 빼고 2×2 정규방정식으로 풂 (numpy lstsq와 같은 값 확인함) */
+export function fit3(x1: number[], x2: number[], y: number[]) {
+  const n = y.length, mean = (v: number[]) => v.reduce((p, q) => p + q, 0) / n;
+  const [m1, m2, my] = [mean(x1), mean(x2), mean(y)];
+  let s11 = 0, s12 = 0, s22 = 0, s1y = 0, s2y = 0;
+  for (let i = 0; i < n; i++) {
+    const u = x1[i] - m1, v = x2[i] - m2, w = y[i] - my;
+    s11 += u * u; s12 += u * v; s22 += v * v; s1y += u * w; s2y += v * w;
+  }
+  const det = s11 * s22 - s12 * s12;
+  const a = (s1y * s22 - s2y * s12) / det, b = (s2y * s11 - s1y * s12) / det, c = my - a * m1 - b * m2;
+  const res = y.map((v, i) => Math.abs(v - (a * x1[i] + b * x2[i] + c)));
+  return { a, b, c, maxRes: Math.max(...res), res };
+}
+
+export interface Issue { level: 'error' | 'warn'; where: string; msg: string }
+
+/** 오류가 하나라도 있으면 반영하지 않음. prev는 지금 커밋된 데이터 (급감 감지용) */
+export function validateData(cur: BuiltData, prev: BuiltData | null, cfg = CONFIG): Issue[] {
+  // 1. 영웅: 정확히 cfg.expectedHeroes(54)명, id 중복 없음, 역할 3종,
+  //    mu·sy는 길이 54에 [0-4.]만, 자기 자신 자리는 '.'
+  // 2. 맵: 정확히 cfg.expectedMaps(31)개, 추천 픽 영웅 id가 모두 존재
+  // 3. 통계: 티어 9개 모두, 티어마다 시즌 54명 · 맵 31개 × 54명, 등급 ∈ {OPS,S,A,B,C,D}, 수치는 0~100
+  // 4. 검증식: 티어 × 맵(279개)마다 fit3(Meta, Fit → Total)이 |a − 0.8| ≤ 0.01, 최대 잔차 ≤ cfg.maxRes(0.1)
+  //    (실패하면 티어, 맵, 최악의 영웅, 잔차를 메시지에 넣음)
+  // 5. 본문: text 파일 54개, 각주가 있는 본문은 {{fn:N}} 개수 = n 길이, N은 0부터 연속
+  // 6. 급감: 평가 수·본문 수가 prev보다 10% 넘게 줄면 오류 (부분 수집 방지)
+  // 7. 기준: meta.athena.region === 'Korea', 모든 요청이 같은 시즌 키
+}
+// CLI: node scripts/validate-data.ts [public/data] → 결과를 출력하고 오류가 있으면 exit 1
+```
+
+### 8.9 `scripts/update-data.ts`: 주간 작업 진입점
+
+```ts
+async function main() {
+  const athenaMode = arg('--athena') ?? 'fetch';                          // 'fetch' | 'keep'
+  const owc = await fetchOwc(CACHE_DIR, process.env.GITHUB_TOKEN);         // 1. owc
+  const ath = athenaMode === 'fetch'
+    ? await fetchAthena(CONFIG.mapSlugs)                                   // 2. ATHENA 289건
+    : readCommittedStats(PUBLIC_DATA);                                     //    keep: 커밋된 stats 그대로
+  const built = buildData(readOwc(owc.dir), ath, owc);                     // 3. 변환 (메모리)
+  const issues = validateData(built, readBuilt(PUBLIC_DATA));              // 4. 검증
+  report(issues);                                                          //    콘솔 + $GITHUB_STEP_SUMMARY
+  if (issues.some(i => i.level === 'error')) { process.exitCode = 1; return; } // 기존 데이터 그대로
+  writeBuiltAndSwap(built, PUBLIC_DATA);                                   // 5. 임시 폴더에 쓴 뒤 교체
+}
+```
+
+`npm` 스크립트: `dev`, `build`, `preview`, `typecheck`, `test`, `data:update`(`node scripts/update-data.ts`), `validate:data`(`node scripts/validate-data.ts public/data`). Node 24는 `.ts`를 따로 빌드하지 않고 실행합니다. 그러려면 `enum`처럼 타입만 지워서는 안 되는 문법을 쓰지 않아야 해서 `erasableSyntaxOnly`를 켭니다. `--athena=keep`은 Actions에서 ATHENA가 막혔을 때 owc만 자동 갱신하고, ATHENA는 이 PC에서 돌려 push하는 비상 경로입니다.
+
+### 8.10 `tests/score.test.ts`
+
+```ts
+import { describe, it, expect } from 'vitest';
+import heroes from './fixtures/snapshot-2026-12-08/heroes.json';
+import maps from './fixtures/snapshot-2026-12-08/maps.json';
+import { indexData, computeRanking } from '../src/core/score.ts';
+import { EXAMPLE } from '../src/core/state.ts';
+
+describe('예시 조합 (남극 반도 · 딜러, 스냅샷 = Americas · 전체 유저)', () => {
+  const d = indexData(heroes as Hero[], maps as MapRec[]);
+  const { ranking } = computeRanking(d, structuredClone(EXAMPLE));
+  it('1~3위는 캐서디 74, 시온 71, 리퍼 68', () => {
+    expect(ranking.slice(0, 3).map(r => [r.id, r.score])).toEqual([['cassidy', 74], ['shion', 71], ['reaper', 68]]);
+  });
+  it('4~8위도 프로토타입과 같음', () => {
+    expect(ranking.slice(3, 8).map(r => [r.id, r.score]))
+      .toEqual([['torbjorn', 65], ['soldier-76', 63], ['genji', 61], ['sojourn', 60], ['sierra', 57]]);
+  });
+  it('기본 데이터 + 통계로 나눴다가 withStats로 합쳐도 같은 결과', () => {
+    // 스냅샷을 HeroBase/MapBase와 TierStats로 쪼갠 뒤 withStats → computeRanking → 74 · 71 · 68
+  });
+});
+```
+
+---
+
+## 9. GitHub Actions 초안
+
+### 9.1 `.github/workflows/deploy.yml`
+
+```yaml
+name: 배포
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:                 # 데이터 갱신 워크플로가 커밋한 뒤 호출
+    inputs:
+      ref:
+        description: 배포할 커밋 SHA
+        type: string
+        required: false
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}   # 호출될 때는 방금 커밋한 SHA
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run validate:data          # 커밋된 public/data를 한 번 더 검증
+      - run: npm run build                  # dist/ (base: /ow-pick/)
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+```
+
+### 9.2 `.github/workflows/update-data.yml`
+
+```yaml
+name: 데이터 갱신
+on:
+  schedule:
+    - cron: '17 3 * * 1'         # 매주 월요일 03:17 UTC = 12:17 KST. owc는 보통 일요일 15시쯤(UTC) 릴리스
+  workflow_dispatch:
+    inputs:
+      athena:
+        description: ATHENA 통계를 새로 받을지 (keep이면 커밋된 통계를 그대로 씀)
+        type: choice
+        options: [fetch, keep]
+        default: fetch
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45            # ATHENA 289건 × 3~4초 ≈ 17분 + 여유
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 수집 → 변환 → 검증 (실패하면 여기서 멈추고 기존 데이터 유지)
+        run: npm run data:update -- --athena="$ATHENA_MODE"
+        env:
+          ATHENA_MODE: ${{ inputs.athena || 'fetch' }}
+          GITHUB_TOKEN: ${{ github.token }}   # owc 릴리스 조회 시 API 한도용
+      - name: 바뀐 데이터만 커밋
+        id: commit
+        run: |
+          git add public/data
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): 주간 데이터 갱신 $(date -u +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    permissions:                 # 불리는 워크플로에 넘길 권한
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      ref: ${{ needs.update.outputs.sha }}
+```
+
+메모
+- `GITHUB_TOKEN`으로 push하면 `deploy.yml`의 `on: push`가 실행되지 않으므로 배포를 두 번 하지 않습니다.
+- 실패하면 커밋 단계까지 가지 않으므로 데이터는 그대로이고, GitHub가 cron을 마지막으로 고친 사람에게 실패 메일을 보냅니다.
+- GitHub 예약 실행은 몇 분에서 수십 분 늦을 수 있습니다. 급하면 Actions 탭에서 수동으로 실행합니다(주 1회 원칙 안에서).
+
+---
+
+## 10. 테스트
+
+| 파일 | 확인하는 것 |
+|---|---|
+| `tests/score.test.ts` | 예시 조합 1~8위 영웅과 점수(8.10장), 기본 데이터·통계로 나눴다 합쳐도 같은 결과. 상대가 없으면 상성 항목이 빠짐, 미러 제외, 가중치를 모두 0으로 하면 50점, 동점이면 시즌 Meta 순 |
+| `tests/stats.test.ts` | `toggleTier` 규칙(전체 유저 단독, 다 끄면 전체 유저), `tierLabel`(1개·2개·3개 이상), `gradeByZ`가 스냅샷 CSV 배지를 재현(경계 ±0.01 밖은 전부 일치), `mergeTiers`가 단순 평균이고 등급을 다시 매김 |
+| `tests/text.test.ts` | `parseBody` 문단·각주 번호, 본문에 `<script>`가 있어도 이스케이프됨, 각주 목록 번호가 표시와 맞음 |
+| `tests/parse-athena.test.ts` | 구조만 흉내 낸 작은 HTML로 시즌 키·영문 이름 읽기, 구조가 바뀌면 예외. 작은 API 응답으로 `idOf`(dmon, dva), `pickRate` 사용, `isOp` → OPS |
+| `tests/build-data.test.ts` | owc 축소판으로 등급 문자열, `sym` 판정, 본문 파일 분할, 각주 불일치 시 오류 |
+| `tests/validate.test.ts` | `fit3`를 합성 데이터로. 영웅 53명, 티어 8개, 잔차 0.2, 본문 20% 감소일 때 각각 오류 |
+| `npm run validate:data` | 커밋된 `public/data`에 대한 데이터 검증 스크립트(8.8장 항목). 배포 워크플로에서도 실행 |
+| (로컬 1회) 동등성 확인 | owc 2026-12-06 + 스냅샷 CSV로 만든 결과가 프로토타입 `heroes.json`, `maps.json`과 값이 같은지. `.cache/owc/guide-data-2026-12-06`이 있을 때만 도는 테스트로 둠 |
+
+---
+
+## 11. 라이선스와 고지
+
+- `LICENSE`: 이 레포의 **코드**. MIT를 제안합니다. **[질문 4]**
+- `LICENSE-DATA.md`: **데이터**를 출처별로 나눠 적습니다.
+  - 나무위키에서 온 것: `heroes.json`의 `mu`·`sy`, `maps.json`의 `atk`·`def`(메모 포함), `text/*.json`. **CC BY-NC-SA 2.0 KR**. 원문은 각 레코드의 `page` 문서이고, scarf005/owc 데이터 릴리스로 수집했습니다. 바꾼 점: 등급을 숫자로 부호화, 각주 표기 형식.
+  - OW ATHENA에서 온 것: `stats/*.json`, `heroes.json`의 `en`·`sub`. 출처 표기, 권리는 ATHENA와 각 권리자에게 있음, 비상업 참고용. 여러 티어 평균과 그 등급은 이 사이트가 계산한 값.
+  - 상표: Overwatch와 영웅 이름은 Blizzard Entertainment의 상표.
+  - owc 코드는 AGPL이라 가져오지 않습니다. 릴리스 데이터만 씁니다. ATHENA의 클라이언트 코드도 가져오지 않고, 평균·등급 규칙만 같은 결과가 나오게 직접 구현합니다.
+- 화면: 바닥글 고지는 그대로 두고(7.3장 문구만 수정), 펼친 본문마다 출처 문서 이름과 라이선스를 한 줄로 붙입니다. 광고·후원 링크는 없습니다.
+- 이미지: owc 아카이브의 이미지, ATHENA·Blizzard의 초상화와 랭크 엠블럼은 쓰지 않습니다. 프로토타입의 직접 그린 SVG(역할 아이콘, 별)만 씁니다.
+
+---
+
+## 12. 구현 순서 (커밋 단위)
+
+커밋 메시지 형식은 `type(scope): 한국어 요약`입니다. 커밋마다 `typecheck`와 `test`가 통과하는 상태를 유지합니다.
+
+0. (구현 전) 승인을 받으면 ATHENA API를 한 번씩만 불러 응답 모양을 확인합니다. 9개 티어 모두 맵마다 영웅 54명이 있는지, 티어별로도 검증식이 맞는지 봅니다. 다르면 이 계획을 고쳐서 알려 드립니다.
+1. `chore: 프로토타입, 킥오프, 계획 문서 추가`
+2. `chore: Vite와 TypeScript 프로젝트 구성` (package.json, tsconfig, vite.config, .gitattributes, .gitignore)
+3. `feat(core): 점수 계산을 모듈로 옮기고 예시 조합 테스트 추가` (74 · 71 · 68)
+4. `feat(ui): 프로토타입 화면을 모듈로 이전` (화면 동일. 이 시점의 데이터는 프로토타입 JSON을 기본·통계로 나눈 것)
+5. `feat(data): owc 수집과 변환 파이프라인` (변환 테스트, 프로토타입과 동등성 확인)
+6. `feat(data): ATHENA 한국 · 티어별 통계 수집`
+7. `feat(data): 데이터 검증 스크립트`
+8. `feat(stats): 티어 선택 (여러 개면 평균, 등급 다시 매김)`
+9. `feat(panel): 상대법·궁합 본문을 패널에서 펼쳐 읽기` (각주, 영웅별 지연 로딩)
+10. `feat(ui): 통계 기준(지역·시즌·티어·수집일) 표시`
+11. `ci: GitHub Pages 배포 워크플로`
+12. `ci: 주간 데이터 갱신 워크플로`
+13. `docs: README(로컬 미리보기, Pages 설정)와 라이선스 정리`
+
+README에 넣을 것
+- 로컬 미리보기: `npm ci` → `npm run dev` → http://localhost:5173/ow-pick/ , 배포본 확인은 `npm run build && npm run preview` → http://localhost:4173/ow-pick/
+- GitHub Pages: Settings → Pages → Build and deployment → Source를 **GitHub Actions**로. 첫 배포는 main에 push하거나 Actions 탭에서 "배포"를 수동 실행
+- 데이터 갱신 수동 실행, ATHENA가 막혔을 때 이 PC에서 돌리고 `--athena=keep`을 쓰는 법, 새 영웅·맵이 나왔을 때 고칠 곳(`scripts/config.ts`)
+
+---
+
+## 13. 위험과 대응
+
+| 위험 | 대응 |
+|---|---|
+| ATHENA API는 공개 문서가 없어 예고 없이 바뀔 수 있음 | 응답 모양을 검사하고 검증이 실패하면 반영하지 않음 → 이전 데이터 유지, 메일 알림 |
+| Cloudflare가 GitHub 러너 IP의 API 요청을 막을 수 있음 | 403이면 재시도 없이 실패. 그 주는 이 PC에서 `npm run data:update`로 받아 push하고, 막힘이 계속되면 Actions는 `--athena=keep`으로 owc만 갱신 |
+| 수집량이 주 289건으로 늘어남 | 순차, 3~4초 간격, UA에 레포 주소, 주 1회. ATHENA에 `/en/contact`로 알리는 것을 권함 |
+| 표본이 적은 티어(브론즈, 그랜드마스터+ 등)에서 일부 맵의 영웅이 빠질 수 있음 | 구현 전 0단계에서 확인. 빠지는 경우가 있으면 그 영웅은 그 맵 통계가 없는 것으로 처리(메타는 시즌 값, 맵 항목 제외)하도록 계획을 고쳐 알려 드림 |
+| 티어별 데이터에서도 검증식이 맞는지 아직 모름 | 0단계에서 확인. 안 맞으면 검증 기준을 고쳐 알려 드림 |
+| 새 시즌 시작 직후 데이터가 적음 | 시즌 키는 매번 HTML에서 읽음. 영웅 수 검사에서 걸리면 그 주는 이전 데이터 유지 |
+| 새 영웅·새 맵 | 매핑이나 기대값이 안 맞아 실패 → `scripts/config.ts` 수정 후 수동 실행 |
+| owc가 일부만 수집됨 | 평가·본문 수가 이전보다 10% 넘게 줄면 실패 |
+| 검증식 잔차가 반올림 때문에 0.1 근처 | 기준을 설정값으로 두고, 실패 메시지에 티어·맵·영웅·잔차를 넣어 바로 판단할 수 있게 |
+| 나무위키 본문 재배포 조건 | 본문마다 출처 문서와 라이선스 표기, 비상업, 데이터 파일은 같은 라이선스로 |
+| 사이트가 공개 주소로 열림 | `noindex`로 검색 노출만 막음. 출처·비상업 원칙은 그대로 |
+| Windows 줄바꿈 | `.gitattributes`로 LF 고정, 파이프라인은 `\n`으로 씀 |
+
+---
+
+## 14. 결정 기록 (2026-12-08)
+
+답: "API 써도 돼, 나머지는 추천대로 진행해줘"
+
+1. **ATHENA 수집 규칙**: 승인. `/en` HTML 1쪽 + 공개 API(`/api/map-heroes`, `/api/hero-tier-season`) 288건을 주 1회. `/data/`는 쓰지 않습니다.
+2. 3장 추천안대로: Vite + TS 프레임워크 없음 / main에 데이터 커밋 / 영웅별 본문 파일 / 파이프라인 TS.
+3. 티어는 ATHENA처럼 여러 개 선택(평균).
+4. 코드 라이선스는 MIT.
+5. 추천안이 없던 질문이라 안전한 쪽으로 정했습니다. 작업 브랜치 `feat/initial-build`에 단계별로 커밋하고, GitHub에 push하는 것은 확인을 받은 뒤에 합니다. 원격에 아직 main이 없으므로 확인을 받으면 이 브랜치를 main으로 올립니다.
+6. 검증식 잔차 기준은 킥오프에 적힌 0.1을 그대로 씁니다(설정값 `maxResidual`). 첫 전체 수집에서 반올림 때문에 넘는 맵이 나오면 그때 알려 드립니다.
