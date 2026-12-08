@@ -36,6 +36,7 @@
   <section class="team al">
     <h2 class="disp">우리 팀 <small id="meRole">나: 딜러</small></h2>
     <div class="slots" id="alS"></div>
+    <div class="party" id="party" role="group" aria-labelledby="partyLab"></div>
     <div class="bans" id="bans"></div>
     <p class="exn" id="exn">예시 조합입니다. 슬롯을 눌러 실제 조합으로 바꾸세요.</p>
   </section>
@@ -57,6 +58,13 @@
 
 <section class="band" style="padding-top:clamp(20px,3vw,32px)"><div class="wrap rgrid">
   <div>
+    <section class="cbox" id="cbox" aria-labelledby="cTitle" hidden>
+      <h2 class="disp" id="cTitle">파티 조합 추천</h2>
+      <ol class="cmbs" id="cList"></ol>
+      <p class="fine" id="cBase" hidden></p>
+      <p class="fine" id="cSwap" hidden>같은 역할인 두 사람은 영웅을 서로 바꿔 맡아도 점수가 같아요.</p>
+      <p class="fine">점수는 파티원 점수의 평균이에요. 파티원은 그 슬롯 역할 영웅 중에서 고르고, 주력 영웅 필터는 나에게만 적용돼요.</p>
+    </section>
     <div class="lhead">
       <h2 class="disp" id="lTitle">추천 순위</h2>
       <label class="chk"><input type="checkbox" id="poolOnly"> 주력 영웅만 보기</label>

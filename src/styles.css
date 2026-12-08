@@ -183,6 +183,37 @@ dialog.pk::backdrop{background:rgba(8,12,20,.55)}
 .basis{margin:6px 0 0}
 /* 시작 픽: 자주 나오는 영웅의 픽률은 상성 값과 구분되게 회색 */
 .wk em.pr{color:#5b6575}
+/* 2·3인큐: 보드의 파티 줄과 파티원 슬롯 */
+.party{margin-top:14px;border-top:1px solid rgba(255,255,255,.35);padding-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.party .lab{color:#fff;opacity:.92;margin-right:4px}
+.pch{display:inline-flex;align-items:center;gap:6px;min-height:36px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:none;padding:0 12px 0 10px;font-size:14px;font-weight:700;color:#fff}
+.pch .ri{width:15px;height:15px}
+.pch:hover:not(:disabled){background:rgba(255,255,255,.2)}
+.pch[aria-pressed=true],.pch[aria-pressed=true]:hover{background:#fff;border-color:#fff;color:#1747b8}
+.pch:disabled{opacity:.45;cursor:default}
+.party .pn{flex-basis:100%;font-size:14px;opacity:.9;margin:2px 0 0}
+.slot.pt .sb{border-style:solid;border-color:#fff}
+.ptag{font-size:12px;font-weight:800;line-height:1.5;padding:0 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+/* 2·3인큐 조합 추천 상자 */
+.cbox{margin-bottom:28px}
+.cbox h2{font-size:24px;margin:0 0 12px}
+.cmbs{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cmb{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line)}
+.cmb.top{border-color:var(--org);box-shadow:inset 0 0 0 1px var(--org)}
+.cmb.top .no{color:var(--org)}
+.cms{display:grid;gap:4px}
+.cpm{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.cpm .ri{width:16px;height:16px;color:var(--mute)}
+.cpm small{color:var(--mute);font-size:13px;font-weight:600}
+.cpm b{font-size:16px;line-height:1.3}
+.cpm em{font-style:normal;font-weight:800;font-variant-numeric:tabular-nums}
+.cpm .cch{font-weight:500}
+.cav{display:grid;justify-items:end;gap:6px}
+.cs{margin:0;white-space:nowrap}.cs small{font-size:13px;color:var(--mute);margin-right:4px}.cs b{font:400 28px/1 "Black Han Sans",sans-serif}
+.cmb.top .cs b{color:var(--org)}
+.cap{min-height:40px;padding:0 14px}
+.cmb .why{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px}
+.cbox .fine{margin:8px 0 0}
 /* 상대법·궁합 본문 펼침 */
 button.rd{border:0;background:none;cursor:pointer}
 .rd[aria-expanded=true]{background:var(--blue2)}

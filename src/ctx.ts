@@ -1,6 +1,6 @@
 // 화면 전체가 함께 쓰는 상태. 프로토타입 스크립트의 클로저 변수(H, by, S, ranking, visible, hist, pick …)를 한곳에 모았습니다.
 import { EXAMPLE } from './core/state.ts';
-import type { DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, State } from './types.ts';
+import type { Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, State } from './types.ts';
 
 export type Team = 'allies' | 'enemies' | 'bans';
 
@@ -26,6 +26,8 @@ export interface Ctx {
   visible: Eval[];
   /** 상대 팀이 비었을 때(시작 픽)의 예상 상대. 상대가 있으면 null */
   field: Likely[] | null;
+  /** 2·3인큐 조합 추천. 파티원을 고르지 않았으면 null */
+  party: { combos: Combo[]; base: Combo | null } | null;
   /** 1위 카드와 운영법 패널에 보이는 영웅 */
   focus: Eval | null;
   showAll: boolean;
@@ -48,6 +50,7 @@ export const ctx: Ctx = {
   ranking: [],
   visible: [],
   field: null,
+  party: null,
   focus: null,
   showAll: false,
   open: new Set(),

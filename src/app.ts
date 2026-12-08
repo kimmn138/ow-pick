@@ -1,11 +1,13 @@
 // 상태 바꾸기, 다시 그리기, 이벤트 연결. 프로토타입 스크립트의 state·copy·events 부분입니다.
 import { type Team, ctx } from './ctx.ts';
+import { partyCombos } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
-import { DEF_W, EXAMPLE, KEY, norm, remapAllies, summary } from './core/state.ts';
+import { DEF_W, EXAMPLE, KEY, changeRole, norm, normParty, remapAllies, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
 import { renderBoard } from './ui/board.ts';
+import { renderCombos } from './ui/combo.ts';
 import { $, toast } from './ui/dom.ts';
 import { renderList } from './ui/list.ts';
 import { renderPanel, toggleBody } from './ui/panel.ts';
@@ -69,9 +71,11 @@ export function render(): void {
   ctx.ranking = ranking;
   ctx.visible = visible;
   ctx.field = field;
+  ctx.party = partyCombos(ctx.d, ctx.S);
   const f = focusRow(visible, ctx.S.sel);
   ctx.focus = f;
   renderBoard(f);
+  renderCombos();
   renderList(f);
   renderPanel(f);
   renderTierBox();
@@ -103,7 +107,7 @@ function choose(id: HeroId): void {
 }
 
 async function copySummary(): Promise<void> {
-  const t = summary(ctx.S, ctx.d, ctx.visible, ctx.statsTiers);
+  const t = summary(ctx.S, ctx.d, ctx.visible, ctx.statsTiers, ctx.party?.combos[0] ?? null);
   try {
     await navigator.clipboard.writeText(t);
     toast('조합을 복사했어요');
@@ -141,6 +145,28 @@ export function bindEvents(): void {
       });
       return;
     }
+    if (ds.party) {
+      const i = +ds.party;
+      mutate(() => {
+        const S = ctx.S;
+        S.party = S.party.includes(i) ? S.party.filter(x => x !== i) : normParty([...S.party, i]);
+      }, true);
+      // 다시 그리면 버튼이 새로 만들어지므로 키보드 포커스를 같은 버튼으로
+      document.querySelector<HTMLElement>(`[data-party="${i}"]`)?.focus();
+      return;
+    }
+    if (ds.combo) {
+      const c = ctx.party?.combos[+ds.combo];
+      if (!c) return;
+      // 파티원 슬롯에 조합의 영웅을 넣고 내 픽은 조합의 내 영웅으로
+      mutate(() => {
+        for (const p of c.picks) if (p.slot !== null) ctx.S.allies[p.slot] = p.ev.id;
+        ctx.S.sel = c.picks[0].ev.id;
+      });
+      document.querySelector<HTMLElement>(`[data-combo="${ds.combo}"]`)?.focus();
+      toast('조합을 적용했어요');
+      return;
+    }
     if (ds.unban) {
       const id = ds.unban;
       mutate(() => {
@@ -164,9 +190,8 @@ export function bindEvents(): void {
       const v = ds.role as Role;
       if (v !== ctx.S.role)
         mutate(() => {
-          ctx.S.role = v;
+          changeRole(ctx.S, ctx.d, v);
           ctx.S.sel = null;
-          remapAllies(ctx.S, ctx.d, v);
           ctx.showAll = false;
         });
       return;

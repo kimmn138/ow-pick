@@ -1,9 +1,9 @@
 // 위쪽 보드: 우리 팀·상대 팀 슬롯, 1위 카드, 밴, '이 조합의 약점'. 프로토타입과 같은 마크업이고,
-// 상대가 없을 때(시작 픽)는 1위 카드 문구와 '자주 나오는 영웅'이 바뀝니다.
+// 상대가 없을 때(시작 픽)는 1위 카드 문구와 '자주 나오는 영웅'이 바뀝니다. 우리 팀 아래 '파티' 줄은 2·3인큐 조합용입니다.
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, f1, fmt } from '../core/ko.ts';
 import { likelyTeam, pairVal, weakList } from '../core/score.ts';
-import { SLOT_ROLES, allyRoles } from '../core/state.ts';
+import { MAX_PARTY, SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Eval, HeroId, Role } from '../types.ts';
 import { $, $$, chipsHTML, esc, fieldPlace, icon, nm, tierB } from './dom.ts';
 
@@ -20,8 +20,9 @@ function slotHTML(team: 'allies' | 'enemies', i: number, id: HeroId | null, role
       if (v !== null) mk = `<span class="mk ${CL(v)}">${SY_L(v)}</span>`;
     }
   }
-  const label = h ? `${esc(h.name)} 바꾸기` : `${ROLE[role]} 선택`;
-  return `<div class="slot${h ? '' : ' empty'}"><button class="sb" data-team="${team}" data-i="${i}" aria-label="${label}">${icon(h ? h.role : role)}<span class="nm">${h ? esc(h.name) : ROLE[role] + ' 선택'}</span>${mk}</button>${h ? `<button class="rm" data-rm="${team}" data-i="${i}" aria-label="${esc(h.name)} 빼기">×</button>` : ''}</div>`;
+  const pt = team === 'allies' && ctx.S.party.includes(i);
+  const label = (h ? `${esc(h.name)} 바꾸기` : `${ROLE[role]} 선택`) + (pt ? ', 파티원' : '');
+  return `<div class="slot${h ? '' : ' empty'}${pt ? ' pt' : ''}"><button class="sb" data-team="${team}" data-i="${i}" aria-label="${label}">${icon(h ? h.role : role)}<span class="nm">${h ? esc(h.name) : ROLE[role] + ' 선택'}</span>${pt ? '<span class="ptag" aria-hidden="true">파티</span>' : ''}${mk}</button>${h ? `<button class="rm" data-rm="${team}" data-i="${i}" aria-label="${esc(h.name)} 빼기">×</button>` : ''}</div>`;
 }
 
 function focusHTML(f: Eval | null): string {
@@ -43,6 +44,20 @@ function focusHTML(f: Eval | null): string {
     <button class="btn fbtn" id="goPanel">${esc(h.name)} 운영법 보기</button>`;
 }
 
+/** 파티원 고르기: 우리 팀 슬롯마다 켜고 끄는 버튼. 2명을 고르면 나머지는 비활성 */
+function partyHTML(): string {
+  const { S, d } = ctx;
+  const ar = allyRoles(S.role);
+  const full = S.party.length >= MAX_PARTY;
+  const btns = S.allies
+    .map((id, i) => {
+      const on = S.party.includes(i);
+      return `<button class="pch" data-party="${i}" aria-pressed="${on}"${!on && full ? ' disabled' : ''}>${icon(id ? d.by[id].role : ar[i])}${id ? nm(id) : ROLE[ar[i]] + ' 슬롯'}</button>`;
+    })
+    .join('');
+  return `<span class="lab" id="partyLab">파티</span>${btns}<p class="pn">같이 큐를 돌리는 아군을 고르면 함께 바꿀 조합을 추천해요. 최대 2명.</p>`;
+}
+
 function weakHTML(): string {
   const { S, d, field } = ctx;
   // 시작 픽: 상대 대신 이 맵(맵을 고르지 않으면 시즌)에서 자주 나오는 한 팀
@@ -59,6 +74,7 @@ export function renderBoard(f: Eval | null): void {
   const { S, d } = ctx;
   const ar = allyRoles(S.role);
   $('#alS').innerHTML = S.allies.map((id, i) => slotHTML('allies', i, id, ar[i], f)).join('');
+  $('#party').innerHTML = partyHTML();
   $('#enS').innerHTML = S.enemies.map((id, i) => slotHTML('enemies', i, id, SLOT_ROLES[i], f)).join('');
   $('#meRole').textContent = `나: ${ROLE[S.role]}`;
   $('#enCnt').textContent = `${S.enemies.filter(Boolean).length}/5`;
