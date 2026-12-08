@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { computeRanking, evalHero, indexData } from '../src/core/score.ts';
+import { reasons } from '../src/core/reasons.ts';
+import { computeRanking, evalHero, indexData, likelyEnemies, likelyTeam } from '../src/core/score.ts';
 import { EXAMPLE } from '../src/core/state.ts';
-import type { Hero, MapRec, State } from '../src/types.ts';
+import type { Hero, MapRec, Role, State } from '../src/types.ts';
 import { SNAPSHOT, readJson } from './helpers.ts';
 
 const d = indexData(readJson<Hero[]>(SNAPSHOT, 'heroes.json'), readJson<MapRec[]>(SNAPSHOT, 'maps.json'));
@@ -57,7 +58,7 @@ describe('예시 조합: 남극 반도 · 공격 · 딜러 (스냅샷 2026-12-08
 });
 
 describe('입력에 따라 빠지는 항목', () => {
-  it('상대가 없으면 상성 항목이 빠짐', () => {
+  it('상대가 없고 예상 상대(field)도 주지 않으면 상성 항목이 빠짐 (프로토타입)', () => {
     const r = evalHero(d, example({ enemies: [null, null, null, null, null] }), 'cassidy');
     expect(Object.keys(r.comp)).toEqual(['syn', 'meta', 'map']);
   });
@@ -103,5 +104,123 @@ describe('입력에 따라 빠지는 항목', () => {
       ['reaper', 3],
       ['genji', 6],
     ]);
+  });
+});
+
+describe('시작 픽: 상대를 모를 때 예상 상성 (PLAN 15장)', () => {
+  const noEnemy = (patch: Partial<State> = {}) => example({ enemies: [null, null, null, null, null], ...patch });
+  const roleSum = (f: { id: string; n: number }[], role: Role) => f.filter(x => d.by[x.id].role === role).reduce((a, x) => a + x.n, 0);
+
+  // 손으로 풀 수 있는 작은 데이터. mu의 i번째 글자 = heroes[i]에 대한 평가 ('4' 매우 유리 … '0' 매우 불리, '.' 없음)
+  const mini = () => {
+    const ids: [string, Role, number][] = [
+      ['t1', 'tank', 30],
+      ['t2', 'tank', 10],
+      ['d1', 'damage', 20],
+      ['d2', 'damage', 60],
+      ['d3', 'damage', 20],
+      ['s1', 'support', 50],
+      ['s2', 'support', 50],
+    ];
+    const heroes: Hero[] = ids.map(([id, role, pick]) => ({
+      id,
+      name: id,
+      en: id,
+      role,
+      sub: '',
+      page: '',
+      mu: id === 'd1' ? '42.1.30' : '.......',
+      sy: '.......',
+      tier: 'B',
+      meta: 50,
+      win: 50,
+      pick,
+      ban: 0,
+    }));
+    return indexData(heroes, []);
+  };
+
+  it('예상 상대: 기대 인원 = 슬롯 수 × 픽률 / 같은 역할 픽률 합 (맵을 고르지 않으면 시즌 픽률)', () => {
+    const f = likelyEnemies(mini(), '', []);
+    expect(f.map(x => [x.id, x.n])).toEqual([
+      ['t1', 0.75],
+      ['t2', 0.25],
+      ['d1', 0.4],
+      ['d2', 1.2],
+      ['d3', 0.4],
+      ['s1', 1],
+      ['s2', 1],
+    ]);
+    // 밴된 영웅은 빠지고 남은 영웅끼리 나눔
+    expect(likelyEnemies(mini(), '', ['t1']).filter(x => x.id.startsWith('t'))).toEqual([{ id: 't2', n: 1, pick: 10 }]);
+  });
+
+  it('예상 상성: 상성 평균을 기대 인원으로 가중 평균. 미러(d1)와 평가 없는 상대(d3)는 빼고 나눔', () => {
+    const m = mini();
+    const r = evalHero(m, { map: '', side: 'atk', allies: [], enemies: [], weights: { counter: 40, meta: 25, map: 20, syn: 15 } }, 'd1', likelyEnemies(m, '', []));
+    // (0.75×2 + 0.25×0 + 1.2×(−1) + 1×1 + 1×(−2)) / (0.75 + 0.25 + 1.2 + 1 + 1) = −0.7 / 4.2
+    expect(r.det.exp).toBe(true);
+    expect(r.det.cMean).toBeCloseTo(-0.7 / 4.2, 12);
+    expect(r.det.cN).toBe(5);
+    expect(r.comp.counter).toBeCloseTo(-0.7 / 4.2 / 0.6, 12);
+    // 상성 40 · 메타 25 (메타 50 → 0): total = 40 × 상성 / 65
+    expect(r.total).toBeCloseTo((40 * (-0.7 / 4.2 / 0.6)) / 65, 12);
+  });
+
+  it('스냅샷: 역할별 기대 인원 합이 1 · 2 · 2이고 밴된 영웅은 없음. 맵을 고르면 그 맵 픽률', () => {
+    const f = likelyEnemies(d, '남극-반도', EXAMPLE.bans);
+    expect(roleSum(f, 'tank')).toBeCloseTo(1, 9);
+    expect(roleSum(f, 'damage')).toBeCloseTo(2, 9);
+    expect(roleSum(f, 'support')).toBeCloseTo(2, 9);
+    expect(f.map(x => x.id)).not.toContain('doomfist');
+    expect(f).toHaveLength(d.heroes.length - 2);
+    expect(f.find(x => x.id === 'ana')!.pick).toBe(d.mapBy['남극-반도'].st.ana[5]);
+    expect(likelyEnemies(d, '', []).find(x => x.id === 'ana')!.pick).toBe(d.by.ana.pick);
+  });
+
+  it('맵 표에 없는 영웅은 0명, 그 맵에 한 역할이 통째로 없으면 그 역할은 시즌 픽률', () => {
+    const maps = readJson<MapRec[]>(SNAPSHOT, 'maps.json');
+    const st = maps.find(m => m.id === '남극-반도')!.st;
+    delete st.ana;
+    for (const h of d.heroes) if (h.role === 'tank') delete st[h.id];
+    const f = likelyEnemies(indexData(d.heroes, maps), '남극-반도', []);
+    expect(f.find(x => x.id === 'ana')!.n).toBe(0);
+    expect(roleSum(f, 'support')).toBeCloseTo(2, 9);
+    expect(f.find(x => x.id === 'reinhardt')!.pick).toBe(d.by.reinhardt.pick);
+    expect(roleSum(f, 'tank')).toBeCloseTo(1, 9);
+  });
+
+  it('자주 나오는 한 팀: 탱커 1 · 딜러 2 · 지원 2를 기대 인원 순으로', () => {
+    const team = likelyTeam(d, likelyEnemies(d, '남극-반도', EXAMPLE.bans));
+    expect(team.map(x => d.by[x.id].role)).toEqual(['tank', 'damage', 'damage', 'support', 'support']);
+    expect(team.map(x => x.id)).toEqual(['reinhardt', 'cassidy', 'genji', 'moira', 'kiriko']);
+  });
+
+  it('상대가 없으면 순위에 예상 상성이 들어감 (스냅샷 예시 조합에서 상대만 비움)', () => {
+    const { ranking, field } = computeRanking(d, noEnemy());
+    expect(field).not.toBeNull();
+    expect(ranking.every(r => r.det.exp && 'counter' in r.comp)).toBe(true);
+    expect(ranking.slice(0, 3).map(r => [r.id, r.score])).toEqual([
+      ['cassidy', 71],
+      ['reaper', 64],
+      ['tracer', 60],
+    ]);
+  });
+
+  it('상대를 한 명이라도 넣으면 지금과 같은 계산 (예상 상대 없음)', () => {
+    const s = noEnemy({ enemies: ['junker-queen', null, null, null, null] });
+    const { ranking, field } = computeRanking(d, s);
+    expect(field).toBeNull();
+    expect(ranking[0]).toEqual({ ...evalHero(d, s, ranking[0].id), rank: 1 });
+    expect(ranking.some(r => r.det.exp)).toBe(false);
+  });
+
+  it('이유 칩: 예상 상성이 ±0.3을 넘으면 "자주 나오는 상대에 유리/불리"', () => {
+    const { ranking } = computeRanking(d, noEnemy());
+    const chip = (id: string) => reasons(d, ranking.find(r => r.id === id)!).find(([, t]) => t.startsWith('자주 나오는'));
+    const soldier = ranking.find(r => r.id === 'soldier-76')!;
+    expect(soldier.det.cMean).toBeGreaterThan(0.3);
+    expect(chip('soldier-76')).toEqual(['p1', '자주 나오는 상대에 유리']);
+    expect(chip('genji')).toBeUndefined();
   });
 });

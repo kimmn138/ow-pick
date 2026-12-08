@@ -179,6 +179,8 @@ export interface PairDetail {
 export interface EvalDetail {
   enemies: PairDetail[];
   allies: PairDetail[];
+  /** 상성이 상대를 모를 때의 예상 상성(시작 픽)이면 true. 이때 cMean은 예상 상대 기준 가중 평균 */
+  exp?: boolean;
   cMean?: number;
   cN?: number;
   sMean?: number;
@@ -200,3 +202,12 @@ export interface Eval {
 
 export type ScoreInput = Pick<State, 'map' | 'side' | 'allies' | 'enemies' | 'weights'>;
 export type RankInput = ScoreInput & Pick<State, 'role' | 'bans' | 'pool' | 'poolOnly'>;
+
+/** 상대를 모를 때 상대 팀에 나올 영웅 (시작 픽) */
+export interface Likely {
+  id: HeroId;
+  /** 상대 팀에 이 영웅이 있을 기대 인원. 역할마다 합이 슬롯 수(탱커 1 · 딜러 2 · 지원 2) */
+  n: number;
+  /** 계산에 쓴 픽률(%): 고른 맵의 픽률, 맵을 고르지 않았으면 시즌 픽률 */
+  pick: number;
+}
