@@ -1,5 +1,8 @@
-// 화면 상태의 기본값과 슬롯 규칙. 값은 프로토타입과 같습니다.
-import type { Role, State, Weights } from '../types.ts';
+// 화면 상태의 기본값, 저장된 상태 정리, 슬롯 규칙, 조합 복사 문구. 값은 프로토타입과 같습니다.
+import type { Eval, GameData, HeroId, Role, State, WeightKey, Weights } from '../types.ts';
+import { ROLE } from './ko.ts';
+import { clamp } from './score.ts';
+import { normTiers } from './stats.ts';
 
 /** localStorage 키 (프로토타입과 같음) */
 export const KEY = 'owpick.v1';
@@ -32,3 +35,68 @@ export const allyRoles = (role: Role): Role[] => {
   r.splice(r.indexOf(role), 1);
   return r;
 };
+
+const list = <T>(x: unknown): T[] => (Array.isArray(x) ? x : []);
+
+/** 저장된 상태(또는 아무 값)를 지금 데이터에 맞게 정리. 없는 영웅·맵은 비우고 빠진 값은 예시 조합 값으로 */
+export function norm(x: unknown, d: GameData): State {
+  const s = Object.assign(structuredClone(EXAMPLE), x && typeof x === 'object' ? x : {}) as State;
+  const ok = (id: unknown): HeroId | null => (typeof id === 'string' && d.by[id] ? id : null);
+  if (!ROLE[s.role]) s.role = 'damage';
+  if (!d.mapBy[s.map]) s.map = '';
+  if (s.side !== 'atk' && s.side !== 'def') s.side = 'atk';
+  s.enemies = Array.from({ length: 5 }, (_, i) => ok(list(s.enemies)[i]));
+  s.allies = Array.from({ length: 4 }, (_, i) => ok(list(s.allies)[i]));
+  s.bans = [...new Set(list<HeroId>(s.bans).filter(id => d.by[id]))].slice(0, 6);
+  const w = { ...DEF_W };
+  for (const k of Object.keys(DEF_W) as WeightKey[]) {
+    const v = Number(((s.weights || {}) as Partial<Weights>)[k]);
+    if (Number.isFinite(v)) w[k] = clamp(v, 0, 100);
+  }
+  s.weights = w;
+  s.pool = [...new Set(list<HeroId>(s.pool).filter(id => d.by[id]))];
+  s.poolOnly = !!s.poolOnly;
+  s.sel = ok(s.sel);
+  s.example = !!s.example;
+  s.tiers = normTiers(s.tiers);
+  return s;
+}
+
+/** 내 역할을 바꿨을 때 우리 팀 영웅을 새 슬롯 역할에 맞게 다시 배치 */
+export function remapAllies(s: State, d: GameData, role: Role): void {
+  const roles = allyRoles(role);
+  const out: (HeroId | null)[] = [null, null, null, null];
+  const rest: HeroId[] = [];
+  for (const id of s.allies.filter((x): x is HeroId => !!x)) {
+    const i = roles.findIndex((r, k) => r === d.by[id].role && !out[k]);
+    if (i >= 0) out[i] = id;
+    else rest.push(id);
+  }
+  for (const id of rest) {
+    const i = out.indexOf(null);
+    if (i >= 0) out[i] = id;
+  }
+  s.allies = out;
+}
+
+/** '조합 복사' 문구 */
+export function summary(s: State, d: GameData, visible: Eval[]): string {
+  const m = d.mapBy[s.map];
+  const names = (arr: (HeroId | null)[]) =>
+    arr
+      .filter((x): x is HeroId => !!x)
+      .map(id => d.by[id].name)
+      .join(', ') || '없음';
+  return [
+    `[오버워치 픽 추천] 맵: ${m ? m.name + (m.sym ? '' : s.side === 'atk' ? ' 공격' : ' 수비') : '미선택'} · 내 역할: ${ROLE[s.role]}`,
+    `상대: ${names(s.enemies)}`,
+    `우리: ${names(s.allies)}`,
+    `밴: ${names(s.bans)}`,
+    `추천: ${
+      visible
+        .slice(0, 3)
+        .map((r, i) => `${i + 1}. ${d.by[r.id].name} ${r.score}점`)
+        .join('  ') || '없음'
+    }`,
+  ].join('\n');
+}

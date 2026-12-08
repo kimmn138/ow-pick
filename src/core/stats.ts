@@ -19,6 +19,17 @@ export const TIER_LABEL: Record<RankTier, string> = {
 /** 통계 파일 이름: public/data/stats/<이 값>.json */
 export const tierFile = (t: RankTier) => t.toLowerCase();
 
+/** 저장된 값 → 올바른 티어 목록. 순서는 ATHENA 목록 순, '전체 유저'는 단독, 비면 '전체 유저' */
+export function normTiers(x: unknown): RankTier[] {
+  const picked = RANK_TIERS.filter(t => Array.isArray(x) && x.includes(t));
+  if (!picked.length || picked.includes('All')) return ['All'];
+  return picked;
+}
+
+/** 화면에 보이는 티어 문구. 1개: 이름 · 2개: 'A · B' · 3개 이상: 'n개 티어' (ATHENA와 같음) */
+export const tierLabel = (ts: readonly RankTier[]) =>
+  ts.length === 1 ? TIER_LABEL[ts[0]] : ts.length === 2 ? ts.map(t => TIER_LABEL[t]).join(' · ') : `${ts.length}개 티어`;
+
 /** 정렬된 값의 분위수 (선형 보간) */
 function quantile(sorted: number[], p: number): number {
   if (!sorted.length) return 0;

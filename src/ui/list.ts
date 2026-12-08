@@ -1,0 +1,33 @@
+// 추천 순위 목록. 프로토타입과 같은 마크업입니다.
+import { ctx } from '../ctx.ts';
+import { ROLE } from '../core/ko.ts';
+import type { Eval } from '../types.ts';
+import { $, chipsHTML, esc, tierB } from './dom.ts';
+
+export function renderList(f: Eval | null): void {
+  const { S, d, visible, showAll } = ctx;
+  $('#lTitle').textContent = `추천 순위 · ${ROLE[S.role]}`;
+  $<HTMLInputElement>('#poolOnly').checked = S.poolOnly;
+  if (!visible.length) {
+    $('#rank').innerHTML = `<li class="empty">${S.poolOnly ? '주력 영웅으로 표시한 ' + ROLE[S.role] + ' 영웅이 없습니다. 필터를 끄고 별을 눌러 추가하세요.' : '추천할 영웅이 없습니다.'}</li>`;
+    $('#more').hidden = true;
+    return;
+  }
+  const rows = showAll ? visible : visible.slice(0, 8);
+  $('#rank').innerHTML = rows
+    .map(r => {
+      const h = d.by[r.id];
+      const st = r.det.st;
+      const on = S.pool.includes(r.id);
+      return `<li class="row${f && f.id === r.id ? ' sel' : ''}"><button class="rb" data-pick="${r.id}" aria-label="${esc(h.name)} ${r.score}점, 운영법 보기">
+      <span class="no">${r.rank}</span>
+      <span class="who"><b>${esc(h.name)}</b>${tierB('시즌', h.tier)}${st ? tierB('맵', st[0]) : ''}</span>
+      <span class="bar"><i style="width:${r.score}%"></i></span><span class="sc">${r.score}</span>
+      <span class="why">${chipsHTML(r, 3)}</span>
+    </button><button class="star" data-star="${r.id}" aria-pressed="${on}" aria-label="${esc(h.name)} 주력 영웅 ${on ? '해제' : '표시'}"><svg aria-hidden="true"><use href="#i-star"/></svg></button></li>`;
+    })
+    .join('');
+  const more = $('#more');
+  more.hidden = visible.length <= 8;
+  more.textContent = showAll ? '상위 8명만 보기' : `전체 ${visible.length}명 보기`;
+}

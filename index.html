@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>오버워치 픽 추천기</title>
+<meta name="description" content="오버워치 픽 추천기. 맵과 내 역할, 우리 팀과 상대 팀 영웅을 고르면 상성, 현재 시즌 메타, 맵 적합도, 아군 시너지를 합산해 지금 고를 영웅을 순위로 추천하고 게임 플랜, 상대별 상성과 상대법 같은 운영법을 보여준다.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="r-tank" viewBox="0 0 24 24"><path d="M12 2.5 20 5.5v6c0 5-3.4 8.9-8 10.5-4.6-1.6-8-5.5-8-10.5v-6z"/></symbol>
+<symbol id="r-damage" viewBox="0 0 24 24"><path d="M11 1.5h2v5h-2zM11 17.5h2v5h-2zM1.5 11h5v2h-5zM17.5 11h5v2h-5z"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="1.8"/></symbol>
+<symbol id="r-support" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></symbol>
+</svg>
+
+<header class="band" style="padding-bottom:16px"><div class="wrap top">
+  <div>
+    <h1 class="disp">오버워치 픽 추천기</h1>
+    <p class="stamp" id="stamp">상성·운영법 나무위키 · 통계 OW ATHENA</p>
+  </div>
+  <div class="acts">
+    <button class="btn" id="undo" disabled>되돌리기</button>
+    <button class="btn" id="ex">예시 조합</button>
+    <button class="btn" id="clr">모두 비우기</button>
+    <button class="btn" id="copy">조합 복사</button>
+  </div>
+</div></header>
+
+<section class="band board" aria-label="조합 입력 보드"><div class="wrap bgrid">
+  <section class="team al">
+    <h2 class="disp">우리 팀 <small id="meRole">나: 딜러</small></h2>
+    <div class="slots" id="alS"></div>
+    <div class="bans" id="bans"></div>
+    <p class="exn" id="exn">예시 조합입니다. 슬롯을 눌러 실제 조합으로 바꾸세요.</p>
+  </section>
+  <section class="pc">
+    <div class="ctl">
+      <div class="full"><label for="mapSel">맵</label><select id="mapSel"></select></div>
+      <div><span class="lab" id="sideLab">공수</span><div class="seg" id="sideSeg"><button data-side="atk" aria-pressed="true">공격</button><button data-side="def" aria-pressed="false">수비</button></div></div>
+      <div><span class="lab">내 역할</span><div class="seg" id="roleSeg"><button data-role="tank" aria-pressed="false">탱커</button><button data-role="damage" aria-pressed="true">딜러</button><button data-role="support" aria-pressed="false">지원</button></div></div>
+    </div>
+    <div class="focus" id="focus"><p class="lab">데이터 불러오는 중…</p></div>
+  </section>
+  <section class="team en">
+    <h2 class="disp">상대 팀 <small id="enCnt"></small></h2>
+    <div class="slots" id="enS"></div>
+    <div class="weak" id="weak"></div>
+  </section>
+</div></section>
+
+<section class="band" style="padding-top:clamp(20px,3vw,32px)"><div class="wrap rgrid">
+  <div>
+    <div class="lhead">
+      <h2 class="disp" id="lTitle">추천 순위</h2>
+      <label class="chk"><input type="checkbox" id="poolOnly"> 주력 영웅만 보기</label>
+    </div>
+    <ol class="rank" id="rank"></ol>
+    <button class="btn more" id="more" hidden>전체 보기</button>
+    <p class="fine" style="margin:8px 0 0">별을 누르면 주력 영웅으로 저장됩니다. 이 브라우저에만 저장돼요.</p>
+    <details class="how" id="how">
+      <summary>점수는 이렇게 매깁니다 · 가중치 조절</summary>
+      <p>심사위원 네 명이 각자 점수를 매긴다고 생각하면 쉽습니다. 상성(상대 조합과의 궁합), 메타(이번 시즌 성적), 맵(이 맵에서의 성적), 시너지(우리 팀과의 궁합)가 −2~+2 사이로 채점하고, 가중치는 각 심사위원의 발언권입니다. 입력이 없는 항목은 자동으로 빠집니다.</p>
+      <div id="wbox"></div>
+      <p class="fine">상성: 내 영웅 문서와 상대 영웅 문서의 상성 평가(매우 유리 +2 ~ 매우 불리 −2)를 평균. 메타: OW ATHENA 메타 점수, 맵을 고르면 그 맵 기준. 맵: OW ATHENA 맵 적합도(Fit)에 나무위키 맵 추천 픽이면 가산. 시너지: 양쪽 영웅 문서의 시너지 평가 평균.</p>
+      <p><button class="btn" id="wReset">기본값 40 · 25 · 20 · 15</button></p>
+    </details>
+  </div>
+  <article class="panel" id="panel" aria-live="polite"></article>
+</div></section>
+
+<footer class="band foot"><div class="wrap">
+  <p>상성·시너지 평가와 맵 추천 픽(메모 포함): <a href="https://namu.wiki">나무위키</a> 각 영웅·맵 문서 기여자, <a href="https://creativecommons.org/licenses/by-nc-sa/2.0/kr/">CC BY-NC-SA 2.0 KR</a>. <a href="https://github.com/scarf005/owc">scarf005/owc</a>가 수집한 <span id="fOwc"></span> 데이터 릴리스를 썼고, 상대법·궁합 본문은 <a href="https://scarf005.github.io/owc/">OWC 상성 선택기</a>에서 원문으로 열립니다. 나무위키 평가는 패치 이전 내용이 섞여 있을 수 있어요.</p>
+  <p>시즌 통계(메타 점수, 티어, 승률, 픽률, 밴률, 맵 적합도): <a href="https://www.ow-athena.com/ko">OW ATHENA</a>, <span id="fStats"></span>.</p>
+  <p>비공식 팬 도구입니다. Overwatch와 영웅 이름은 Blizzard Entertainment의 상표입니다. 비영리 개인 용도로만 쓰세요.</p>
+</div></footer>
+
+<dialog class="pk" id="pk" aria-labelledby="pkT">
+  <div class="pkh"><h3 id="pkT">영웅 선택</h3><button class="pkx" id="pkX" aria-label="닫기">×</button></div>
+  <div class="pkb">
+    <input id="pkQ" type="search" placeholder="이름·초성·영문 검색 (예: ㅈㅋㅋ, genji)" autocomplete="off" aria-label="영웅 검색">
+    <div class="seg" id="pkR"><button data-r="all">전체</button><button data-r="tank">탱커</button><button data-r="damage">딜러</button><button data-r="support">지원</button></div>
+    <div class="pkg" id="pkG"></div>
+    <div class="pkf"><span class="fine" id="pkN"></span><button class="btn" id="pkClear">이 슬롯 비우기</button></div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<textarea id="cpy" aria-label="복사할 내용" style="position:fixed;left:-9999px;top:0" readonly></textarea>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

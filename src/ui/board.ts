@@ -1,0 +1,71 @@
+// 위쪽 보드: 우리 팀·상대 팀 슬롯, 1위 카드, 밴, '이 조합의 약점'. 프로토타입과 같은 마크업입니다.
+import { ctx } from '../ctx.ts';
+import { CL, MU_L, ROLE, SY_L, fmt } from '../core/ko.ts';
+import { pairVal, weakList } from '../core/score.ts';
+import { SLOT_ROLES, allyRoles } from '../core/state.ts';
+import type { Eval, HeroId, Role } from '../types.ts';
+import { $, $$, chipsHTML, esc, icon, nm, tierB } from './dom.ts';
+
+function slotHTML(team: 'allies' | 'enemies', i: number, id: HeroId | null, role: Role, f: Eval | null): string {
+  const d = ctx.d;
+  const h = id ? d.by[id] : null;
+  let mk = '';
+  if (h && f) {
+    if (team === 'enemies') {
+      const v = f.id === id ? null : pairVal(d, f.id, id!, 'mu', true);
+      if (v !== null) mk = `<span class="mk ${CL(v)}">${MU_L(v)}</span>`;
+    } else {
+      const v = pairVal(d, f.id, id!, 'sy', false);
+      if (v !== null) mk = `<span class="mk ${CL(v)}">${SY_L(v)}</span>`;
+    }
+  }
+  const label = h ? `${esc(h.name)} 바꾸기` : `${ROLE[role]} 선택`;
+  return `<div class="slot${h ? '' : ' empty'}"><button class="sb" data-team="${team}" data-i="${i}" aria-label="${label}">${icon(h ? h.role : role)}<span class="nm">${h ? esc(h.name) : ROLE[role] + ' 선택'}</span>${mk}</button>${h ? `<button class="rm" data-rm="${team}" data-i="${i}" aria-label="${esc(h.name)} 빼기">×</button>` : ''}</div>`;
+}
+
+function focusHTML(f: Eval | null): string {
+  const { S, d, visible } = ctx;
+  if (!f) return `<p class="lab">추천 픽 · ${ROLE[S.role]}</p><p class="empty" style="margin:8px 0 0">조건에 맞는 영웅이 없습니다. 밴 목록이나 주력 영웅 필터를 확인하세요.</p>`;
+  const h = d.by[f.id];
+  const st = f.det.st;
+  const lab = f === visible[0] ? `추천 1위 · ${ROLE[S.role]}` : `선택한 픽 · 전체 ${f.rank}위`;
+  const nexts = visible
+    .filter(r => r !== f)
+    .slice(0, 2)
+    .map(r => `${nm(r.id)} ${r.score}`)
+    .join(' · ');
+  return `<p class="lab">${lab}</p>
+    <div class="fh"><h2 class="disp fname">${esc(h.name)}</h2><p class="fs"><b>${f.score}</b><small>점</small></p></div>
+    <div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}${chipsHTML(f, 3)}</div>
+    ${nexts ? `<p class="next">${f === visible[0] ? '다음 후보' : '다른 후보'} ${nexts}</p>` : ''}
+    <button class="btn fbtn" id="goPanel">${esc(h.name)} 운영법 보기</button>`;
+}
+
+function weakHTML(): string {
+  const { S, d } = ctx;
+  const en = S.enemies.filter(Boolean);
+  if (en.length < 2) return '<span class="lab">이 조합의 약점</span><p class="wn">상대를 2명 이상 넣으면 역할과 상관없이 상성 좋은 영웅을 보여줘요.</p>';
+  const list = weakList(d, S);
+  return `<span class="lab">이 조합에 상성 좋은 영웅 · 역할 무관</span>${list.map(x => `<span class="wk">${icon(d.by[x.id].role)}${nm(x.id)}<em>${fmt(x.v)}</em></span>`).join('')}`;
+}
+
+export function renderBoard(f: Eval | null): void {
+  const { S, d } = ctx;
+  const ar = allyRoles(S.role);
+  $('#alS').innerHTML = S.allies.map((id, i) => slotHTML('allies', i, id, ar[i], f)).join('');
+  $('#enS').innerHTML = S.enemies.map((id, i) => slotHTML('enemies', i, id, SLOT_ROLES[i], f)).join('');
+  $('#meRole').textContent = `나: ${ROLE[S.role]}`;
+  $('#enCnt').textContent = `${S.enemies.filter(Boolean).length}/5`;
+  $('#exn').hidden = !S.example;
+  $<HTMLSelectElement>('#mapSel').value = S.map;
+  const m = d.mapBy[S.map];
+  for (const b of $$<HTMLButtonElement>('#sideSeg button')) {
+    b.setAttribute('aria-pressed', String(!!m && !m.sym && b.dataset.side === S.side));
+    b.disabled = !m || m.sym;
+  }
+  $('#sideLab').textContent = !m ? '공수 (맵 선택 시)' : m.sym ? '공수 구분 없는 맵' : '공수';
+  for (const b of $$('#roleSeg button')) b.setAttribute('aria-pressed', String(b.dataset.role === S.role));
+  $('#focus').innerHTML = focusHTML(f);
+  $('#weak').innerHTML = weakHTML();
+  $('#bans').innerHTML = `<span class="lab">밴</span>${S.bans.map(id => `<span class="bchip">${nm(id)}<button data-unban="${id}" aria-label="${nm(id)} 밴 해제">×</button></span>`).join('')}${S.bans.length < 6 ? '<button class="addb" id="addBan">+ 밴 추가</button>' : ''}`;
+}

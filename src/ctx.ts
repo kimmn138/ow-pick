@@ -1,0 +1,48 @@
+// 화면 전체가 함께 쓰는 상태. 프로토타입 스크립트의 클로저 변수(H, by, S, ranking, visible, hist, pick …)를 한곳에 모았습니다.
+import { EXAMPLE } from './core/state.ts';
+import type { DataMeta, Eval, GameData, HeroBase, MapBase, RankTier, Role, State } from './types.ts';
+
+export type Team = 'allies' | 'enemies' | 'bans';
+
+export interface Picker {
+  team: Team;
+  i: number;
+  role: Role | 'all';
+  back: Element | null;
+}
+
+export interface Ctx {
+  /** 데이터를 다 받고 첫 화면을 그렸는지 */
+  ready: boolean;
+  meta: DataMeta | null;
+  /** 통계를 붙이기 전 기본 데이터 */
+  base: { heroes: HeroBase[]; maps: MapBase[] };
+  /** 고른 티어의 통계를 붙인 데이터 (점수 계산이 씀) */
+  d: GameData;
+  /** d에 반영된 티어 */
+  statsTiers: RankTier[];
+  S: State;
+  ranking: Eval[];
+  visible: Eval[];
+  /** 1위 카드와 운영법 패널에 보이는 영웅 */
+  focus: Eval | null;
+  showAll: boolean;
+  /** 되돌리기 기록 (상태 JSON) */
+  hist: string[];
+  pick: Picker | null;
+}
+
+export const ctx: Ctx = {
+  ready: false,
+  meta: null,
+  base: { heroes: [], maps: [] },
+  d: { heroes: [], maps: [], by: {}, ix: {}, mapBy: {} },
+  statsTiers: ['All'],
+  S: structuredClone(EXAMPLE),
+  ranking: [],
+  visible: [],
+  focus: null,
+  showAll: false,
+  hist: [],
+  pick: null,
+};
