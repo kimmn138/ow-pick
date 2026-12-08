@@ -37,7 +37,8 @@ button{cursor:pointer}
 .av.l{width:60px;height:60px;border-radius:16px;font-size:30px}.av.l .ri{width:22px;height:22px;padding:3.5px;right:-5px;bottom:-5px}
 /* 초상화는 글자 아바타 위에 덮음. 못 받으면 img를 지워 글자가 보임. 역할 아이콘과 밴 사선은 그 위 */
 .av>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
-.te{width:20px;height:20px;flex:none;display:block}
+/* 티어 배지: 랭크 엠블럼(80×80, 마스터 100×80, 그랜드마스터 118×80)은 비율대로, 직접 그린 배지는 가운데 20×20 */
+.te{width:26px;height:20px;flex:none;display:block}img.te{object-fit:contain}
 .mart{display:block;width:100%;height:100%}
 img.mart{object-fit:cover}
 
@@ -90,12 +91,12 @@ img.mart{object-fit:cover}
 .tsel summary::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.75}
 .tsel[open] summary::after{transform:translateY(2px) rotate(225deg)}
 .tsel.busy summary{color:var(--mute)}
-.tsel fieldset{position:absolute;z-index:20;left:0;top:calc(100% + 6px);width:min(330px,calc(100vw - 32px));margin:0;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--bg);box-shadow:0 12px 32px rgba(5,10,30,.18);display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.tsel fieldset{position:absolute;z-index:20;left:0;top:calc(100% + 6px);width:min(350px,calc(100vw - 32px));margin:0;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--bg);box-shadow:0 12px 32px rgba(5,10,30,.18);display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
 .tsel label{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 6px;border-radius:8px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer}
 .tsel label:first-child{grid-column:1/-1}
 .tsel label:hover{background:var(--card)}
 .tsel input{width:20px;height:20px;margin:0;accent-color:var(--org)}
-@media(max-width:700px){.sbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.fld{display:grid;gap:4px}.fmap,.fban{grid-column:1/-1}.mapb,.fside .seg,.ftier .tsel{width:100%}}
+@media(max-width:700px){.sbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.fld{display:grid;gap:4px}.fmap,.fban{grid-column:1/-1}.mapb,.fside .seg,.ftier .tsel{width:100%}.tsel fieldset{left:auto;right:0}}
 
 /* 보드 + 운영법 패널 */
 .mainb{padding-block:16px 20px}

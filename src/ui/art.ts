@@ -1,7 +1,8 @@
 // 영웅 초상화 · 맵 이미지 · 티어 배지.
-// 초상화와 맵 이미지는 owc 데이터 묶음에 든 블리자드 이미지(public/data/img, LICENSE-DATA.md)를 씁니다.
-// 이미지가 없거나 받지 못하면 같은 자리에 코드로 그린 그림(이름 첫 글자 아바타, 맵 풍경)을 넣습니다.
-// 랭크 엠블럼은 owc 묶음에 없어서 티어 배지는 직접 그린 것만 씁니다.
+// 초상화와 맵 이미지는 owc 데이터 묶음에 든 블리자드 이미지(public/data/img), 티어 배지는 Overwatch 공식 사이트의
+// 랭크 엠블럼(public/img/ranks, scripts/fetch-ranks.ts)을 씁니다 (LICENSE-DATA.md 4번).
+// 이미지가 없거나 받지 못하면 같은 자리에 코드로 그린 그림(이름 첫 글자 아바타, 맵 풍경, 티어 배지)을 넣습니다.
+// '전체 유저'에는 엠블럼이 없어 늘 직접 그린 배지입니다.
 // 직접 그린 그림은 모두 이름이나 id에서 정해지므로 같은 영웅·맵은 항상 같은 그림입니다.
 import { ctx } from '../ctx.ts';
 import type { HeroBase, HeroId, MapBase, RankTier } from '../types.ts';
@@ -44,7 +45,8 @@ const heroSrc = (h: HeroBase) => imgSrc(`heroes/${h.id}`, h.img);
 const mapSrc = (m: MapBase) => imgSrc(`maps/${m.slug}`, m.img);
 
 /** 이미지를 받지 못하면(파일 없음, 연결 끊김) 그 자리를 직접 그린 그림으로 바꿈. 처음에 한 번 설치 (main.ts).
- *  data-fb: h = 초상화(지우면 아래의 글자 아바타가 보임), t:<맵 id> = 작은 맵 그림, b:<맵 id> = 보드 배경 */
+ *  data-fb: h = 초상화(지우면 아래의 글자 아바타가 보임), t:<맵 id> = 작은 맵 그림, b:<맵 id> = 보드 배경,
+ *  r:<티어> = 티어 배지 */
 export function installImageFallback(): void {
   document.addEventListener(
     'error',
@@ -53,7 +55,13 @@ export function installImageFallback(): void {
       if (!(img instanceof HTMLImageElement) || !img.dataset.fb) return;
       failed.add(img.getAttribute('src') ?? '');
       const fb = img.dataset.fb;
-      const m = fb === 'h' ? undefined : ctx.base.maps.find(x => x.id === fb.slice(2));
+      const id = fb.slice(2);
+      if (fb[0] === 'r') {
+        if (Object.hasOwn(TIER_COLOR, id)) img.outerHTML = drawnEmblem(id as RankTier);
+        else img.remove();
+        return;
+      }
+      const m = fb === 'h' ? undefined : ctx.base.maps.find(x => x.id === id);
       if (m) img.outerHTML = fb[0] === 't' ? drawnThumb(m) : drawnBackdrop(m);
       else img.remove();
     },
@@ -78,6 +86,16 @@ export function avatar(id: HeroId, size = ''): string {
 
 // ── 티어 배지 ───────────────────────────────────────────────
 
+const RANKS = `${import.meta.env.BASE_URL}img/ranks/`;
+
+/** 티어 배지: 랭크 엠블럼(public/img/ranks/<티어 소문자>.png). '전체 유저'와 받지 못한 엠블럼은 직접 그린 배지.
+ *  엠블럼은 80×80(마스터 100×80, 그랜드마스터 118×80)이라 가로가 조금 넓은 칸(.te)에 비율대로 넣음 */
+export function tierEmblem(t: RankTier): string {
+  const src = t === 'All' ? null : `${RANKS}${t.toLowerCase()}.png`;
+  if (!src || failed.has(src)) return drawnEmblem(t);
+  return `<img class="te" src="${esc(src)}" alt="" loading="lazy" data-fb="r:${t}">`;
+}
+
 const TIER_COLOR: Record<RankTier, string> = {
   All: '#6b7686',
   Bronze: '#a5683a',
@@ -94,8 +112,8 @@ const HEX = 'M12 2.4 20.3 7.2v9.6L12 21.6l-8.3-4.8V7.2z';
 const GEM = 'M7.2 5.2h9.6l3.6 4.6L12 20.4 3.6 9.8z';
 const WINGS = 'M3.4 7.6c-1.6 2.8-1.2 6.4 1.6 8.6-.3-2.6.3-4.9 1.6-6.7zM20.6 7.6c1.6 2.8 1.2 6.4-1.6 8.6.3-2.6-.3-4.9-1.6-6.7z';
 
-/** 티어 배지 (직접 그린 것). 브론즈~플래티넘은 육각형에 갈매기표 0~3개, 에메랄드·다이아몬드는 보석, 마스터는 날개, 그랜드마스터는 왕관까지 */
-export function tierEmblem(t: RankTier): string {
+/** 직접 그린 티어 배지. 브론즈~플래티넘은 육각형에 갈매기표 0~3개, 에메랄드는 팔각형, 다이아몬드는 보석, 마스터는 날개, 그랜드마스터는 왕관까지 */
+function drawnEmblem(t: RankTier): string {
   const c = TIER_COLOR[t];
   const hi = 'fill="#fff" fill-opacity=".38"';
   let body: string;
