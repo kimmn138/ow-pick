@@ -159,6 +159,8 @@ export interface State {
   example: boolean;
   /** 고른 랭크 티어 */
   tiers: RankTier[];
+  /** 같이 큐를 돌리는 아군의 우리 팀 슬롯 번호(0~3), 최대 2개 */
+  party: number[];
 }
 
 /** 점수 계산에 쓰는 데이터와 색인 */
@@ -202,6 +204,7 @@ export interface Eval {
 
 export type ScoreInput = Pick<State, 'map' | 'side' | 'allies' | 'enemies' | 'weights'>;
 export type RankInput = ScoreInput & Pick<State, 'role' | 'bans' | 'pool' | 'poolOnly'>;
+export type PartyInput = RankInput & Pick<State, 'party'>;
 
 /** 상대를 모를 때 상대 팀에 나올 영웅 (시작 픽) */
 export interface Likely {
@@ -210,4 +213,24 @@ export interface Likely {
   n: number;
   /** 계산에 쓴 픽률(%): 고른 맵의 픽률, 맵을 고르지 않았으면 시즌 픽률 */
   pick: number;
+}
+
+/** 파티 조합의 한 사람 */
+export interface PartyPick {
+  /** 우리 팀 슬롯 번호. null = 나 */
+  slot: number | null;
+  role: Role;
+  /** 지금 그 슬롯의 영웅 (나는 null) */
+  cur: HeroId | null;
+  /** 이 조합에서 고를 영웅의 계산 결과. 아군 = 파티가 아닌 아군 + 조합의 다른 파티원 */
+  ev: Eval;
+}
+
+/** 2·3인큐 조합 하나 */
+export interface Combo {
+  /** 나, 그다음 파티원 (슬롯 번호 순) */
+  picks: PartyPick[];
+  /** 파티원 total의 평균 */
+  total: number;
+  score: number;
 }

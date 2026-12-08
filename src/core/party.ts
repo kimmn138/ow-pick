@@ -1,0 +1,155 @@
+// 2·3인큐 조합: 나와 파티원이 함께 바꿀 영웅 조합을 모두 계산해 점수 순으로 냅니다. 공식은 docs/PLAN.md 15장.
+// 각자의 점수는 evalHero 그대로이고, 각자의 아군 = 파티가 아닌 아군 + 조합의 다른 파티원(나 포함)입니다.
+import type { Combo, Eval, GameData, HeroId, PartyInput, PartyPick, Role } from '../types.ts';
+import { clamp, evalHero, fieldFor, pairVal, scoreOf, totalOf } from './score.ts';
+import { allyRoles } from './state.ts';
+
+interface Member {
+  slot: number | null;
+  role: Role;
+  cur: HeroId | null;
+}
+
+/** 조합 하나의 계산 중간값 */
+interface Row {
+  /** 파티원 순서(나, 그다음 슬롯 번호 순)대로 고른 영웅 */
+  ids: HeroId[];
+  total: number;
+  /** 같은 total일 때 쓰는 시즌 Meta score 합 */
+  meta: number;
+  /** 팀 구성 (영웅 id 순). 같은 역할인 두 사람이 영웅만 맞바꾼 조합은 같은 팀이라 한 줄로 냄 */
+  team: string;
+  /** 지금 영웅을 그대로 쓰는 파티원 수 */
+  keeps: number;
+  /** 내 영웅이 주력 영웅(별)이면 1 */
+  mine: number;
+  key: string;
+}
+
+const order = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+/** 팀 순서. a가 앞이면 양수: 평균 total ↓, 시즌 Meta 합 ↓, 팀 id 순 */
+const cmp = (a: Row, b: Row) => a.total - b.total || a.meta - b.meta || order(a.team, b.team);
+/** 같은 팀 안에서 누가 어느 영웅을 맡을지. a가 낫으면 양수: 지금 영웅을 그대로 쓰는 사람이 많은 쪽, 내가 주력 영웅을 맡는 쪽, id 순 */
+const pref = (a: Row, b: Row) => a.keeps - b.keeps || a.mine - b.mine || order(a.key, b.key);
+
+/** 파티 조합을 점수 순으로 limit개, 그리고 기준선(파티원은 지금 영웅 그대로, 나만 고를 때 가장 좋은 조합).
+ *  기준선은 파티원 슬롯이 모두 그 역할의 고를 수 있는 영웅일 때만 있음. 파티를 표시하지 않았으면 null */
+export function partyCombos(d: GameData, s: PartyInput, limit = 5): { combos: Combo[]; base: Combo | null } | null {
+  const slots = s.party;
+  if (!slots.length) return null;
+  const ar = allyRoles(s.role);
+  const mem: Member[] = [{ slot: null, role: s.role, cur: null }, ...slots.map(i => ({ slot: i, role: ar[i], cur: s.allies[i] }))];
+  const k = mem.length;
+  /** 파티가 아닌 아군 (조합과 상관없이 고정) */
+  const fixed = s.allies.map((a, i) => (slots.includes(i) ? null : a));
+  const out = new Set<HeroId>([...s.bans, ...fixed.filter((x): x is HeroId => !!x)]);
+  // 후보: 나는 내 역할(주력 영웅 필터는 나에게만), 파티원은 그 슬롯 역할. 밴과 고정 아군은 빠짐
+  const cands = mem.map((m, j) =>
+    d.heroes.filter(h => h.role === m.role && !out.has(h.id) && (j > 0 || !s.poolOnly || s.pool.includes(h.id))).map(h => h.id),
+  );
+  const field = fieldFor(d, s) ?? undefined;
+
+  // 조합과 상관없는 부분(상성·메타·맵, 고정 아군과의 시너지 합)은 영웅마다 한 번만
+  const solo = { ...s, allies: fixed };
+  const part = new Map<HeroId, { comp: Eval['comp']; sum: number; n: number }>();
+  for (const id of new Set(cands.flat())) {
+    const e = evalHero(d, solo, id, field);
+    let sum = 0;
+    let n = 0;
+    for (const a of e.det.allies)
+      if (a.v !== null) {
+        sum += a.v;
+        n++;
+      }
+    part.set(id, { comp: e.comp, sum, n });
+  }
+  // 파티원끼리의 시너지 (궁합은 두 문서 평균이라 a·b 순서와 상관없음)
+  const syc = new Map<string, number | null>();
+  const sy = (a: HeroId, b: HeroId) => {
+    const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+    let v = syc.get(key);
+    if (v === undefined) {
+      v = pairVal(d, a, b, 'sy', false);
+      syc.set(key, v);
+    }
+    return v;
+  };
+
+  const ids: HeroId[] = new Array(k);
+  const tt: number[] = new Array(k);
+  const xs = [...Array(k).keys()];
+  /** ids[x] 파티원의 total. 평가값이 0.5 단위라 시너지 합이 정확해서 evalHero와 끝자리까지 같음 */
+  const totalAt = (x: number) => {
+    const p = part.get(ids[x])!;
+    let sum = p.sum;
+    let n = p.n;
+    for (let y = 0; y < k; y++) {
+      if (y === x) continue;
+      const v = sy(ids[x], ids[y]);
+      if (v !== null) {
+        sum += v;
+        n++;
+      }
+    }
+    return totalOf({ ...p.comp, syn: clamp((n ? sum / n : 0) / 0.5, -2, 2) }, s.weights);
+  };
+  /** 영웅 id 순서 (같은 팀이면 누가 맡든 같은 순서로 더해서 total이 끝자리까지 같음) */
+  const byHero = () => [...xs].sort((a, b) => (ids[a] < ids[b] ? -1 : 1));
+  const top: Row[] = [];
+  let base = null as Row | null;
+  const visit = (j: number): void => {
+    if (j === k) {
+      for (let x = 0; x < k; x++) tt[x] = totalAt(x);
+      const hs = byHero();
+      let t = 0;
+      for (const x of hs) t += tt[x];
+      t /= k;
+      let keeps = 0;
+      for (let x = 1; x < k; x++) if (mem[x].cur === ids[x]) keeps++;
+      const keepAll = keeps === k - 1;
+      if (top.length < limit || t >= top[top.length - 1].total || keepAll) {
+        const r: Row = {
+          ids: [...ids],
+          total: t,
+          meta: ids.reduce((a, id) => a + d.by[id].meta, 0),
+          team: hs.map(x => ids[x]).join(','),
+          keeps,
+          mine: s.pool.includes(ids[0]) ? 1 : 0,
+          key: ids.join(','),
+        };
+        if (keepAll && (!base || cmp(r, base) > 0)) base = r;
+        const same = top.findIndex(o => o.team === r.team);
+        if (same >= 0) {
+          if (pref(r, top[same]) > 0) top[same] = r;
+        } else if (top.length < limit || cmp(r, top[top.length - 1]) > 0) {
+          let i = top.findIndex(o => cmp(r, o) > 0);
+          if (i < 0) i = top.length;
+          top.splice(i, 0, r);
+          if (top.length > limit) top.pop();
+        }
+      }
+      return;
+    }
+    for (const id of cands[j]) {
+      if (ids.slice(0, j).includes(id)) continue;
+      ids[j] = id;
+      visit(j + 1);
+    }
+  };
+  visit(0);
+
+  /** 화면에 보일 조합은 파티원마다 evalHero로 다시 계산 (이유 칩·점수 분해에 쓰는 det까지) */
+  const build = (r: Row): Combo => {
+    const pick = (i: number, a: HeroId | null) => {
+      const y = slots.indexOf(i);
+      return y >= 0 ? r.ids[y + 1] : a;
+    };
+    const picks: PartyPick[] = mem.map((m, x) => {
+      const allies = x === 0 ? s.allies.map((a, i) => pick(i, a)) : [r.ids[0], ...s.allies.map((a, i) => (i === m.slot ? null : pick(i, a)))];
+      return { slot: m.slot, role: m.role, cur: m.cur, ev: evalHero(d, { ...s, allies }, r.ids[x], field) };
+    });
+    const total = [...xs].sort((a, b) => (r.ids[a] < r.ids[b] ? -1 : 1)).reduce((a, x) => a + picks[x].ev.total, 0) / k;
+    return { picks, total, score: scoreOf(total) };
+  };
+  return { combos: top.map(build), base: base ? build(base) : null };
+}

@@ -1,5 +1,6 @@
 // 화면 상태의 기본값, 저장된 상태 정리, 슬롯 규칙, 조합 복사 문구. 값은 프로토타입과 같습니다.
-import type { Eval, GameData, HeroId, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
+// 파티 표시(party)와 그 규칙은 프로토타입에 없던 것입니다(PLAN 15장).
+import type { Combo, Eval, GameData, HeroId, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
 import { ROLE } from './ko.ts';
 import { clamp } from './score.ts';
 import { normTiers, tierLabel } from './stats.ts';
@@ -27,7 +28,11 @@ export const EXAMPLE: State = {
   sel: null,
   example: true,
   tiers: ['All'],
+  party: [],
 };
+
+/** 파티원으로 표시할 수 있는 아군 수 (3인큐 = 나 + 2명) */
+export const MAX_PARTY = 2;
 
 /** 우리 팀 4칸의 역할: 한 팀 슬롯에서 내 역할 한 칸을 뺀 것 */
 export const allyRoles = (role: Role): Role[] => {
@@ -59,7 +64,14 @@ export function norm(x: unknown, d: GameData): State {
   s.sel = ok(s.sel);
   s.example = !!s.example;
   s.tiers = normTiers(s.tiers);
+  s.party = normParty(s.party);
   return s;
+}
+
+/** 파티 표시 정리: 우리 팀 슬롯 번호(0~3)만, 겹치지 않게, 작은 번호부터 최대 2개 */
+export function normParty(x: unknown): number[] {
+  const ok = list<unknown>(x).filter((i): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < 4);
+  return [...new Set(ok)].sort((a, b) => a - b).slice(0, MAX_PARTY);
 }
 
 /** 내 역할을 바꿨을 때 우리 팀 영웅을 새 슬롯 역할에 맞게 다시 배치 */
@@ -79,8 +91,27 @@ export function remapAllies(s: State, d: GameData, role: Role): void {
   s.allies = out;
 }
 
-/** '조합 복사' 문구. tiers = 점수에 쓴 통계의 티어 (점수가 티어에 따라 달라서 함께 적음) */
-export function summary(s: State, d: GameData, visible: Eval[], tiers: readonly RankTier[]): string {
+/** 내 역할을 바꿈. 우리 팀 영웅을 새 슬롯 역할에 맞게 옮기고(remapAllies), 파티 표시도 그 아군을 따라 옮김.
+ *  영웅이 없는 파티 슬롯은 같은 역할의 빈 슬롯으로 옮기고, 그런 슬롯이 없으면 지움 */
+export function changeRole(s: State, d: GameData, role: Role): void {
+  const prev = allyRoles(s.role);
+  const marks = s.party.map(i => ({ id: s.allies[i], role: prev[i] }));
+  s.role = role;
+  remapAllies(s, d, role);
+  const roles = allyRoles(role);
+  const next: number[] = [];
+  for (const m of marks) if (m.id) next.push(s.allies.indexOf(m.id));
+  for (const m of marks) {
+    if (m.id) continue;
+    const i = roles.findIndex((r, k) => r === m.role && !s.allies[k] && !next.includes(k));
+    if (i >= 0) next.push(i);
+  }
+  s.party = normParty(next);
+}
+
+/** '조합 복사' 문구. tiers = 점수에 쓴 통계의 티어 (점수가 티어에 따라 달라서 함께 적음).
+ *  combo = 파티 조합 1위 (파티를 표시했을 때만 줄을 더함) */
+export function summary(s: State, d: GameData, visible: Eval[], tiers: readonly RankTier[], combo: Combo | null = null): string {
   const m = d.mapBy[s.map];
   const names = (arr: (HeroId | null)[]) =>
     arr
@@ -98,5 +129,6 @@ export function summary(s: State, d: GameData, visible: Eval[], tiers: readonly 
         .map((r, i) => `${i + 1}. ${d.by[r.id].name} ${r.score}점`)
         .join('  ') || '없음'
     }`,
+    ...(combo ? [`파티 조합: ${combo.picks.map(p => `${p.slot === null ? '나' : ROLE[p.role]} ${d.by[p.ev.id].name}`).join(' · ')} (평균 ${combo.score}점)`] : []),
   ].join('\n');
 }
