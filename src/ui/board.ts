@@ -4,7 +4,7 @@
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, f1, fmt } from '../core/ko.ts';
 import { likelyTeam, pairVal, weakList } from '../core/score.ts';
-import { MAX_PARTY, SLOT_ROLES, allyRoles } from '../core/state.ts';
+import { MAX_BANS, MAX_PARTY, SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Eval, HeroId, Role } from '../types.ts';
 import { avatar, mapBackdrop, mapThumb } from './art.ts';
 import { $, $$, esc, fieldPlace, icon, nm, tierB } from './dom.ts';
@@ -133,7 +133,7 @@ function renderSetup(): void {
   $('#sideLab').textContent = !m ? '공수 (맵 선택 시)' : m.sym ? '공수 구분 없는 맵' : '공수';
   $('#bans').innerHTML =
     S.bans.map(id => `<span class="ban">${avatar(id, 's')}<span class="bn">${nm(id)}</span><button data-unban="${id}" aria-label="${nm(id)} 밴 해제">×</button></span>`).join('') +
-    (S.bans.length < 6 ? '<button class="addb" id="addBan">+ 밴 추가</button>' : '');
+    (S.bans.length < MAX_BANS ? '<button class="addb" id="addBan">+ 밴 추가</button>' : '');
 }
 
 export function renderBoard(f: Eval | null): void {

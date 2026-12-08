@@ -34,6 +34,9 @@ export const EXAMPLE: State = {
 /** 파티원으로 표시할 수 있는 아군 수 (3인큐 = 나 + 2명) */
 export const MAX_PARTY = 2;
 
+/** 밴할 수 있는 영웅 수 */
+export const MAX_BANS = 6;
+
 /** 우리 팀 4칸의 역할: 한 팀 슬롯에서 내 역할 한 칸을 뺀 것 */
 export const allyRoles = (role: Role): Role[] => {
   const r = [...SLOT_ROLES];
@@ -52,7 +55,7 @@ export function norm(x: unknown, d: GameData): State {
   if (s.side !== 'atk' && s.side !== 'def') s.side = 'atk';
   s.enemies = Array.from({ length: 5 }, (_, i) => ok(list(s.enemies)[i]));
   s.allies = Array.from({ length: 4 }, (_, i) => ok(list(s.allies)[i]));
-  s.bans = [...new Set(list<HeroId>(s.bans).filter(id => d.by[id]))].slice(0, 6);
+  s.bans = [...new Set(list<HeroId>(s.bans).filter(id => d.by[id]))].slice(0, MAX_BANS);
   const w = { ...DEF_W };
   for (const k of Object.keys(DEF_W) as WeightKey[]) {
     const v = Number(((s.weights || {}) as Partial<Weights>)[k]);
