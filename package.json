@@ -15,7 +15,8 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "data:update": "node scripts/update-data.ts",
-    "validate:data": "node scripts/validate-data.ts public/data"
+    "validate:data": "node scripts/validate-data.ts public/data",
+    "ranks:fetch": "node scripts/fetch-ranks.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
