@@ -8,7 +8,7 @@ import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types
 import { renderBoard } from './ui/board.ts';
 import { $, toast } from './ui/dom.ts';
 import { renderList } from './ui/list.ts';
-import { renderPanel } from './ui/panel.ts';
+import { renderPanel, toggleBody } from './ui/panel.ts';
 import { closePicker, openPicker, pickerList } from './ui/picker.ts';
 import { renderStamp } from './ui/stamp.ts';
 import { closeTierBox, renderTierBox } from './ui/tier.ts';
@@ -126,6 +126,10 @@ export function bindEvents(): void {
     const ds = b.dataset;
     if (ds.team) {
       openPicker(ds.team as Team, +ds.i!);
+      return;
+    }
+    if (ds.rd) {
+      toggleBody(ds.rd);
       return;
     }
     if (ds.rm) {

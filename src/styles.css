@@ -181,3 +181,14 @@ dialog.pk::backdrop{background:rgba(8,12,20,.55)}
 .tsel label:hover{background:var(--card)}
 .tsel input{width:20px;height:20px;margin:0;accent-color:var(--org)}
 .basis{margin:6px 0 0}
+/* 상대법·궁합 본문 펼침 */
+button.rd{border:0;background:none;cursor:pointer}
+.rd[aria-expanded=true]{background:var(--blue2)}
+.rdb{grid-column:1/-1;border-top:1px solid var(--line);margin-top:2px;padding:10px 4px 2px;font-size:15px;line-height:1.7}
+.rdb h4{margin:14px 0 4px;font-size:15px}
+.rdb h4:first-child{margin-top:0}
+.rdb p{margin:0 0 8px}
+.rdb .fnr{font-size:11px;line-height:0;color:var(--bt);margin-left:1px}
+.rdb .fns{margin:0 0 10px;padding-left:22px;font-size:13px;line-height:1.6;color:var(--mute)}
+.rdb .src{font-size:13px;color:var(--mute);margin:10px 0 0}
+.rdb .src a{color:inherit}

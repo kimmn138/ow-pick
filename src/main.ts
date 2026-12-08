@@ -1,12 +1,14 @@
 // 진입점: 데이터를 받고, 저장된 상태를 되살리고, 첫 화면을 그립니다.
-// 첫 화면은 등급·통계 데이터만으로 그립니다.
+// 첫 화면은 등급·통계 데이터만으로 그리고, 나무위키 본문 파일은 나중에 받습니다(data/texts.ts).
 import { applyStats, bindEvents, loadSaved, render } from './app.ts';
 import { ctx } from './ctx.ts';
 import { EXAMPLE, norm } from './core/state.ts';
 import { normTiers } from './core/stats.ts';
 import { loadBase, loadStats } from './data/load.ts';
+import { setTextListener } from './data/texts.ts';
 import type { RankTier, TierStats } from './types.ts';
 import { $, esc, toast } from './ui/dom.ts';
+import { refreshBodies } from './ui/panel.ts';
 import { renderStamp } from './ui/stamp.ts';
 import { initTierBox } from './ui/tier.ts';
 import { renderWeights } from './ui/weights.ts';
@@ -24,6 +26,7 @@ async function firstStats(saved: RankTier[]): Promise<{ tiers: RankTier[]; stats
 async function boot(): Promise<void> {
   initTierBox();
   bindEvents();
+  setTextListener(refreshBodies);
   const saved = loadSaved();
   let base;
   let first;

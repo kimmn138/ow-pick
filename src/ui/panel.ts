@@ -1,9 +1,11 @@
 // 운영법 패널: 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업에
-// 통계 기준 줄(지역 · 모드 · 티어)을 더했습니다.
+// 통계 기준 줄(지역 · 모드 · 티어)을 더했고, 상대법·궁합은 OWC 링크 대신 이 자리에서 나무위키 본문을 펼칩니다.
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, W_LABEL, f1, fmt, josa } from '../core/ko.ts';
 import { pairVal, rate, sideRecs } from '../core/score.ts';
+import { ensureText, textOf, textStatus } from '../data/texts.ts';
 import type { Eval, HeroId, MapStat, WeightKey } from '../types.ts';
+import { pairHTML } from './body.ts';
 import { $, esc, lastName, names, nm, tierB } from './dom.ts';
 import { statsBasis } from './stamp.ts';
 
@@ -11,6 +13,72 @@ const OWC = 'https://scarf005.github.io/owc/';
 
 const owcLink = (view: string, c: HeroId, t: HeroId) =>
   `${OWC}?view=${view}&hero=${encodeURIComponent(c)}${ctx.S.map ? '&map=' + encodeURIComponent(ctx.S.map) : ''}&target=${encodeURIComponent(t)}`;
+
+type Kind = 'mu' | 'sy';
+const READ_LABEL: Record<Kind, string> = { mu: '상대법 읽기', sy: '궁합 읽기' };
+const bodyId = (kind: Kind, t: HeroId) => `rd-${kind}-${t}`;
+const textVersion = () => ctx.meta?.owc.tag ?? '';
+
+/** 펼친 본문 내용. c = 패널 영웅, t = 상대(또는 아군). 두 영웅 문서가 서로에 대해 쓴 본문 (미러전이면 하나) */
+function bodyHTML(kind: Kind, c: HeroId, t: HeroId): string {
+  const ids = c === t ? [c] : [c, t];
+  const st = ids.map(textStatus);
+  if (st.some(s => s !== 'ok' && s !== 'error')) return '<p class="fine">본문 불러오는 중…</p>';
+  if (st.includes('error'))
+    return `<p class="fine">본문을 불러오지 못했어요. <a href="${esc(owcLink(kind === 'mu' ? 'matchups' : 'synergies', c, t))}">OWC에서 원문 보기</a></p>`;
+  const { d } = ctx;
+  return pairHTML(ids.map((id, i) => ({ name: d.by[id].name, page: d.by[id].page, entry: textOf(id)?.[kind][ids.length > 1 ? ids[1 - i] : id] })));
+}
+
+/** 행의 '읽기' 버튼과 그 아래 본문 자리 */
+function readHTML(kind: Kind, c: HeroId, t: HeroId): string {
+  const key = `${kind}:${t}`;
+  const open = ctx.open.has(key);
+  return (
+    `<button class="rd" type="button" data-rd="${esc(key)}" aria-expanded="${open}" aria-controls="${bodyId(kind, t)}">${open ? '접기' : READ_LABEL[kind]}</button>` +
+    `<div class="rdb" id="${bodyId(kind, t)}"${open ? '' : ' hidden'}>${open ? bodyHTML(kind, c, t) : ''}</div>`
+  );
+}
+
+/** 본문 펼치기·접기. 패널 전체를 다시 그리지 않고 그 행만 바꿔서 포커스가 버튼에 남음 */
+export function toggleBody(key: string): void {
+  const f = ctx.focus;
+  if (!f) return;
+  const [kind, t] = key.split(':') as [Kind, HeroId];
+  const open = !ctx.open.has(key);
+  if (open) {
+    ctx.open.add(key);
+    ensureText(f.id, textVersion());
+    ensureText(t, textVersion());
+  } else ctx.open.delete(key);
+  const btn = document.querySelector<HTMLButtonElement>(`button[data-rd="${key}"]`);
+  const box = document.getElementById(bodyId(kind, t));
+  if (btn) {
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '접기' : READ_LABEL[kind];
+  }
+  if (box) {
+    box.hidden = !open;
+    box.innerHTML = open ? bodyHTML(kind, f.id, t) : '';
+  }
+}
+
+/** 본문 파일이 도착하거나 실패했을 때: 펼쳐 둔 본문만 다시 채움 */
+export function refreshBodies(): void {
+  const f = ctx.focus;
+  if (!f) return;
+  for (const key of ctx.open) {
+    const [kind, t] = key.split(':') as [Kind, HeroId];
+    const box = document.getElementById(bodyId(kind, t));
+    if (box && !box.hidden) box.innerHTML = bodyHTML(kind, f.id, t);
+  }
+}
+
+/** 한가할 때 실행 (requestIdleCallback이 없는 Safari는 잠시 뒤) */
+function idle(fn: () => void): void {
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => fn());
+  else setTimeout(fn, 200);
+}
 
 function planHTML(f: Eval): string {
   const { S, d, visible } = ctx;
@@ -43,7 +111,7 @@ function planHTML(f: Eval): string {
       `<b>조심할 대상</b> ${esc(en)} (${MU_L(e.v!)}). ` +
         (helpers.length
           ? `${names(helpers)}${josa(lastName(helpers), '이', '가')} ${esc(en)} 상대로 유리하니 그 아군 근처에서 싸우고 ${esc(en)}${josa(en, '은', '는')} 맡기세요.`
-          : `정면 대결은 피하고, 아래 링크로 ${esc(en)} 상대법을 먼저 읽어 두세요.`),
+          : `정면 대결은 피하고, 아래에서 ${esc(en)} 상대법을 먼저 읽어 두세요.`),
     );
   }
   if (S.enemies.some(Boolean) && !good.length && !bad.length) li.push('상대 조합에 뚜렷한 유불리가 없는 무난한 픽입니다. 메타와 맵 점수가 순위를 가릅니다.');
@@ -103,6 +171,14 @@ export function renderPanel(f: Eval | null): void {
     return;
   }
   const c = f.id;
+  // 패널 영웅이 바뀌면 펼친 본문을 모두 접고, 그 영웅의 본문 파일을 한가할 때 미리 받음
+  if (ctx.openFor !== c) {
+    ctx.open.clear();
+    ctx.openFor = c;
+    idle(() => {
+      if (ctx.openFor === c) ensureText(c, textVersion());
+    });
+  }
   const h = d.by[c];
   const det = f.det;
   const m = d.mapBy[S.map];
@@ -115,10 +191,10 @@ export function renderPanel(f: Eval | null): void {
           const lab = e.mirror ? '미러전' : e.v === null ? '평가 없음' : MU_L(e.v);
           const cls = e.mirror || e.v === null ? 'z0' : CL(e.v);
           const src = e.mirror ? '같은 영웅끼리의 대결' : `${nm(c)} 문서: ${x === null ? '평가 없음' : MU_L(x)} · ${nm(e.id)} 문서: ${y === null ? '평가 없음' : nm(e.id) + ' ' + MU_L(y)}`;
-          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${src}</small></span><a class="rd" href="${esc(owcLink('matchups', c, e.id))}">상대법 읽기</a></li>`;
+          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${src}</small></span>${readHTML('mu', c, e.id)}</li>`;
         })
-        .join('')}</ul><p class="fine" style="margin:8px 0 0">위험한 상대부터 정렬했어요. 상대법 본문은 나무위키 서술을 모아 둔 OWC에서 원문으로 열립니다.</p>`
-    : '<p class="fine">상대 팀 슬롯에 영웅을 넣으면 상대별 상성과 상대법 링크가 여기에 나옵니다.</p>';
+        .join('')}</ul><p class="fine" style="margin:8px 0 0">위험한 상대부터 정렬했어요. 상대법 읽기를 누르면 두 영웅의 나무위키 문서 서술을 바로 보여 줍니다.</p>`
+    : '<p class="fine">상대 팀 슬롯에 영웅을 넣으면 상대별 상성과 상대법이 여기에 나옵니다.</p>';
   const syHTML = det.allies.length
     ? `<ul class="mul">${[...det.allies]
         .sort((a, b) => (b.v ?? -9) - (a.v ?? -9))
@@ -128,7 +204,7 @@ export function renderPanel(f: Eval | null): void {
           const lab = a.v === null ? '평가 없음' : SY_L(a.v);
           const cls = a.v === null ? 'z0' : CL(a.v);
           const src = `${nm(c)} 문서: ${x === null ? '평가 없음' : SY_L(x)} · ${nm(a.id)} 문서: ${y === null ? '평가 없음' : SY_L(y)}`;
-          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${nm(a.id)}${josa(d.by[a.id].name, '과', '와')} 함께</b><small>${src}</small></span><a class="rd" href="${esc(owcLink('synergies', c, a.id))}">궁합 읽기</a></li>`;
+          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${nm(a.id)}${josa(d.by[a.id].name, '과', '와')} 함께</b><small>${src}</small></span>${readHTML('sy', c, a.id)}</li>`;
         })
         .join('')}</ul>`
     : '<p class="fine">우리 팀 슬롯에 영웅을 넣으면 아군별 시너지 평가가 나옵니다.</p>';
