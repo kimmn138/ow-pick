@@ -11,6 +11,7 @@
 - 통계: OW ATHENA **한국 · 경쟁전**. 티어는 화면에서 고르고, 여러 개를 고르면 평균을 냅니다.
 - 상성·궁합·맵 추천 픽·상대법 본문: 나무위키 (scarf005/owc 데이터 릴리스로 수집)
 - 영웅 초상화 · 맵 이미지: Blizzard Entertainment (owc 데이터 릴리스에 든 것). 이미지를 받지 못하면 직접 그린 그림으로 보입니다.
+- 티어 배지: Overwatch 공식 사이트의 랭크 엠블럼 (Blizzard Entertainment). '전체 유저'와 엠블럼을 받지 못했을 때는 직접 그린 배지입니다.
 
 화면 맨 위 출처 줄과 바닥글에 지금 쓰는 데이터의 시즌, 지역, 티어, 수집일이 나옵니다.
 
@@ -94,6 +95,16 @@ npm run validate:data                # 커밋된 public/data만 검증
 
 고친 뒤 `npm run data:update`로 확인하고, 데이터와 함께 커밋합니다.
 
+### 랭크 엠블럼
+
+티어 배지로 쓰는 랭크 엠블럼 8장(`public/img/ranks/`)은 거의 바뀌지 않아서 주간 갱신에 넣지 않았습니다. Blizzard가 엠블럼을 바꾸면:
+
+1. Overwatch 공식 사이트의 경력 페이지가 쓰는 새 파일 이름을 찾습니다. 경력 페이지 HTML의 `Profile-playerSummary--rank` 이미지 주소이고, 모양은 `https://static.playoverwatch.com/images/pages/career/icons/rank/Rank_<티어>Tier.<해시 40자리>.png`입니다. 인터넷 아카이브의 주소 목록(`web.archive.org/cdx/search/cdx`에서 이 폴더를 앞부분 검색)에서도 찾을 수 있습니다.
+2. `scripts/fetch-ranks.ts`의 `RANK_FILES`를 고치고 `npm run ranks:fetch`로 받습니다. 8장을 모두 받아 PNG인지, 50KB · 256px 이하인지 확인한 뒤에야 쓰고, 하나라도 이상하면 아무것도 바꾸지 않습니다.
+3. 바뀐 파일을 커밋합니다.
+
+티어가 새로 생기면 그 전에 `src/types.ts`의 `RankTier`와 `src/core/stats.ts`의 티어 목록부터 고쳐야 합니다.
+
 ## 테스트
 
 ```sh
@@ -108,6 +119,7 @@ npm test
 - `tests/text.test.ts`: 본문 문단·각주, 태그 이스케이프
 - `tests/state.test.ts`: 저장 상태 정리, 역할을 바꿀 때 우리 팀 정리(겹치는 영웅 빼기와 다시 넣기, 파티 표시), 조합 복사 문구
 - `tests/webp.test.ts`, `tests/owc-images.test.ts`: WebP 머리 읽기, owc 묶음에서 이미지 꺼내기와 거르기(이름 모양, WebP 여부, 크기)
+- `tests/png.test.ts`, `tests/ranks.test.ts`: PNG 머리와 청크(CRC, 끝) 검사, 커밋된 랭크 엠블럼(티어마다 한 장, PNG, 크기, Blizzard 파일 이름 모양)
 - 그 밖에 owc·ATHENA 변환(이미지 해시, 커밋된 이미지 이어 쓰기 포함), tar 읽기
 
 ## 폴더
@@ -115,7 +127,7 @@ npm test
 ```
 index.html, src/        사이트 (Vite + TypeScript, 프레임워크 없음)
   core/                 점수 계산, 파티 조합, 상태, 티어 통계 (DOM 없음)
-  ui/                   화면 조각 (영웅 초상화 · 맵 이미지, 그것이 없을 때의 직접 그린 그림, 티어 배지는 ui/art.ts)
+  ui/                   화면 조각 (영웅 초상화 · 맵 이미지 · 랭크 엠블럼과 그것이 없을 때의 직접 그린 그림은 ui/art.ts)
   data/                 데이터 받기
 public/data/            사이트가 읽는 데이터 (갱신 워크플로가 커밋)
   meta.json             출처 기준 (owc 태그, 시즌, 지역, 수집일, 개수)
@@ -124,7 +136,8 @@ public/data/            사이트가 읽는 데이터 (갱신 워크플로가 �
   text/<영웅>.json       나무위키 상대법·궁합 본문 (첫 화면 뒤에 필요한 것만 받음)
   img/heroes/<영웅>.webp  영웅 초상화 (블리자드 이미지, LICENSE-DATA.md 4번)
   img/maps/<맵 slug>.webp 맵 이미지 (블리자드 이미지)
-scripts/                데이터 수집 → 변환 → 검증
+public/img/ranks/<티어>.png  랭크 엠블럼 (블리자드 이미지, npm run ranks:fetch로 받음)
+scripts/                데이터 수집 → 변환 → 검증, 랭크 엠블럼 받기(fetch-ranks.ts)
 tests/                  테스트와 고정 스냅샷
 prototype/              처음 만든 프로토타입 (점수 공식과 화면의 기준)
 docs/PLAN.md            설계와 결정 기록
@@ -134,7 +147,7 @@ docs/PLAN.md            설계와 결정 기록
 
 - **코드**: MIT ([LICENSE](LICENSE))
 - **데이터**: 출처마다 다릅니다 ([LICENSE-DATA.md](LICENSE-DATA.md)). 나무위키에서 온 것은 CC BY-NC-SA 2.0 KR, OW ATHENA 통계는 출처 표기와 비상업 참고용입니다.
-- **이미지**: 영웅 초상화와 맵 이미지는 Blizzard Entertainment의 것으로, owc 데이터 릴리스에 든 것을 씁니다. 이 레포는 라이선스를 주지 않고, Blizzard 법률 FAQ가 허락하는 한도(비상업, 고지 유지, 고치지 않음) 안에서 씁니다. 바닥글에 Blizzard 저작권 · 상표 고지를 둡니다. 랭크 엠블럼과 로고는 쓰지 않습니다. 티어 배지, 아이콘, 그리고 이미지가 없을 때 대신 보이는 영웅 아바타(이름 첫 글자)와 맵 풍경은 직접 그린 SVG입니다.
+- **이미지**: 영웅 초상화, 맵 이미지, 랭크 엠블럼은 Blizzard Entertainment의 것입니다. 초상화와 맵 이미지는 owc 데이터 릴리스에 든 것을, 랭크 엠블럼은 Overwatch 공식 사이트 경력 페이지의 파일을 씁니다. 이 레포는 라이선스를 주지 않고, Blizzard 법률 FAQ가 허락하는 한도(비상업, 고지 유지, 고치지 않음) 안에서 씁니다. 바닥글에 Blizzard 저작권 · 상표 고지를 둡니다. 로고는 쓰지 않습니다. 아이콘, '전체 유저' 배지, 그리고 이미지가 없을 때 대신 보이는 영웅 아바타(이름 첫 글자), 맵 풍경, 티어 배지는 직접 그린 SVG입니다.
 - 비상업 사이트입니다. 광고나 후원 링크를 넣지 않습니다.
 - owc는 코드(AGPL)를 가져오지 않고 데이터 릴리스만 씁니다.
 - 글꼴: Black Han Sans(Google Fonts), Pretendard(jsDelivr). 둘 다 SIL Open Font License이고 CDN에서 불러옵니다.
