@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { reasons } from '../src/core/reasons.ts';
-import { computeRanking, evalHero, indexData, likelyEnemies, likelyTeam } from '../src/core/score.ts';
+import { computeRanking, evalHero, indexData, likelyEnemies, likelyTeam, sideRecs } from '../src/core/score.ts';
 import { EXAMPLE } from '../src/core/state.ts';
-import type { Hero, MapRec, Role, State } from '../src/types.ts';
+import type { Hero, MapBase, MapRec, Role, State } from '../src/types.ts';
 import { SNAPSHOT, readJson } from './helpers.ts';
 
 const d = indexData(readJson<Hero[]>(SNAPSHOT, 'heroes.json'), readJson<MapRec[]>(SNAPSHOT, 'maps.json'));
@@ -104,6 +104,59 @@ describe('입력에 따라 빠지는 항목', () => {
       ['reaper', 3],
       ['genji', 6],
     ]);
+  });
+});
+
+describe('나무위키 맵 추천 픽과 공수 (PLAN 19장)', () => {
+  const map = (sym: boolean, atk: MapBase['atk'], def: MapBase['def']): MapBase => ({ id: 'm', name: 'm', mode: sym ? '밀기' : '호위', slug: 'm', page: '', sym, atk, def });
+
+  it('공수가 있는 맵은 고른 쪽 추천만', () => {
+    const m = map(false, [['a', null]], [['b', '메모']]);
+    expect(sideRecs(m, 'atk')).toEqual([['a', null]]);
+    expect(sideRecs(m, 'def')).toEqual([['b', '메모']]);
+  });
+
+  it('공수 구분이 없는 맵은 공격 · 수비 추천을 합침: 공격 쪽 순서 뒤에 수비 쪽에만 있는 영웅, 메모는 공격 쪽 것이 없으면 수비 쪽 것', () => {
+    const m = map(
+      true,
+      [
+        ['a', null],
+        ['b', '공격 메모'],
+        ['c', null],
+      ],
+      [
+        ['d', null],
+        ['a', '수비 메모'],
+        ['b', '다른 메모'],
+      ],
+    );
+    const both = [
+      ['a', '수비 메모'],
+      ['b', '공격 메모'],
+      ['c', null],
+      ['d', null],
+    ];
+    expect(sideRecs(m, 'atk')).toEqual(both);
+    expect(sideRecs(m, 'def')).toEqual(both);
+    // 데이터는 그대로
+    expect(m.atk[0]).toEqual(['a', null]);
+    expect(m.def).toHaveLength(3);
+  });
+
+  it('점수: 공수 구분이 없는 맵에서는 수비 쪽에만 추천된 영웅도 공격일 때 맵 추천(+0.4)을 받음', () => {
+    const before = evalHero(d, example(), 'cassidy');
+    expect(before.det.rec).toEqual(['cassidy', null]);
+    const maps = readJson<MapRec[]>(SNAPSHOT, 'maps.json');
+    const m = maps.find(x => x.id === '남극-반도')!;
+    m.atk = m.atk.filter(r => r[0] !== 'cassidy');
+    const merged = evalHero(indexData(d.heroes, maps), example(), 'cassidy');
+    expect(merged.det.rec).toEqual(['cassidy', null]);
+    expect(merged.comp.map).toBe(before.comp.map);
+    // 공수가 있는 맵이었다면 공격 추천에 없으니 가산점이 빠짐
+    m.sym = false;
+    const atkOnly = evalHero(indexData(d.heroes, maps), example(), 'cassidy');
+    expect(atkOnly.det.rec).toBeNull();
+    expect(atkOnly.comp.map).toBeCloseTo(before.comp.map! - 0.4, 12);
   });
 });
 

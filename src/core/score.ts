@@ -8,11 +8,13 @@ import type {
   Hero,
   HeroId,
   Likely,
+  MapBase,
   MapId,
   MapRec,
   MapStat,
   RankInput,
   RatingKey,
+  Rec,
   Role,
   ScoreInput,
   Side,
@@ -76,8 +78,18 @@ export function pairVal(d: GameData, a: HeroId, b: HeroId, key: RatingKey, flip:
   return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null;
 }
 
-/** 지금 공수에 맞는 나무위키 추천 픽 */
-export const sideRecs = (m: MapRec, side: Side) => (m.sym || side === 'atk' ? m.atk : m.def);
+/** 지금 공수에 맞는 나무위키 추천 픽. 공수 구분이 없는 맵(쟁탈 · 밀기 · 플래시포인트)은 문서가 공격 · 수비로
+ *  나눠 적었더라도 둘을 합침: 공격 쪽 순서 뒤에 수비 쪽에만 있는 영웅. 메모는 공격 쪽 것, 없으면 수비 쪽 것 */
+export function sideRecs(m: MapBase, side: Side): Rec[] {
+  if (!m.sym) return side === 'atk' ? m.atk : m.def;
+  const out = new Map<HeroId, Rec>();
+  for (const [id, note] of [...m.atk, ...m.def]) {
+    const prev = out.get(id);
+    if (!prev) out.set(id, [id, note]);
+    else if (!prev[1] && note) prev[1] = note;
+  }
+  return [...out.values()];
+}
 
 /** 상대를 모를 때 상대 팀에 나올 영웅(시작 픽). 역할마다 슬롯 수(탱1·딜2·힐2)를 픽률 비율로 나눠
  *  영웅마다 상대 팀에 있을 기대 인원 n을 냄. 픽률은 맵을 골랐으면 고른 티어의 그 맵 픽률(맵 표에 없는 영웅은 0),
