@@ -40,11 +40,11 @@ scarf005/owc의 코드(AGPL-3.0)는 가져오지 않았습니다. owc가 공개�
 | 파일 | 내용 |
 |---|---|
 | `public/data/img/heroes/<영웅 id>.webp` | 영웅 초상화 54장 (256×256) |
-| `public/data/img/maps/<맵 slug>.webp` | 맵 이미지 31장 (200×125) |
+| `public/data/img/maps/<맵 slug>.webp` | 맵 이미지 31장 (200×112~125) |
 
 - 권리자: Blizzard Entertainment, Inc. 이 레포는 이 이미지에 아무 라이선스도 주지 않습니다. MIT도, CC BY-NC-SA도 아닙니다.
 - 출처: scarf005/owc 데이터 릴리스(`guide-data-*`)의 `public/guide-images/`. 매주 갱신할 때 릴리스에서 꺼내 내용은 그대로 두고 파일 이름만 영웅 id · 맵 slug로 바꿔 둡니다.
-- 네온 교차로(`neon-junction.webp`)만 예외입니다. 2026-12-06 릴리스에 3840×2077 JPG(1.9MB)로만 들어 있어서, 가운데를 16:10으로 잘라 다른 맵과 같은 200×125 WebP로 줄였습니다. 크기만 바꿨고 그림은 고치지 않았습니다. 주간 갱신은 owc 릴리스에서 쓸 수 있는 이미지를 얻지 못하면 커밋된 이미지를 그대로 쓰므로 이 파일이 남고, owc가 WebP를 내면 그것으로 바뀝니다.
+- 네온 교차로(`neon-junction.webp`)만 예외입니다. 2026-12-06 릴리스에 3840×2077 JPG(1.9MB)로만 들어 있어서, 가운데를 16:10으로 잘라 다른 맵과 비슷한 200×125 WebP로 줄였습니다. 크기만 바꿨고 그림은 고치지 않았습니다. 주간 갱신은 owc 릴리스에서 쓸 수 있는 이미지를 얻지 못하면 커밋된 이미지를 그대로 쓰므로 이 파일이 남고, owc가 WebP를 내면 그것으로 바뀝니다.
 - 쓰는 조건: Blizzard 법률 FAQ는 블리자드의 이미지 · 글 · 소리를 웹 페이지에 쓰는 것을 "일정한 한도 안에서" 허락합니다. 비상업 · 개인 용도일 것, 저작권 · 상표 고지를 지우지 말 것, 이미지를 고치지 말 것, Blizzard가 언제든 허락을 거둘 수 있다는 것이 그 한도입니다. 이 사이트는 광고 · 후원 없이 운영하고, 바닥글에 아래 고지를 둡니다.
 - 고지: ©2016 Blizzard Entertainment, Inc. All rights reserved. Overwatch is a trademark or registered trademark of Blizzard Entertainment, Inc. in the U.S. and/or other countries.
 - Blizzard가 허락을 거두거나 문제 삼으면 이미지를 지웁니다. 이미지가 없으면 사이트는 5번의 직접 그린 그림으로 보입니다.

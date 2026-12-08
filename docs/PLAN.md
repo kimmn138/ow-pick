@@ -4,6 +4,7 @@
 > 2차 수정 내용: **지역은 한국(Korea)으로 고정**, **티어를 ATHENA처럼 고를 수 있게** (요청 반영).
 > 3차 추가: **시작 픽**(상대를 모를 때 맵과 우리 팀만으로), **2·3인큐 조합 추천** (요청 반영, 15장).
 > 4차 수정: **화면 개편**(맨 위 설정 줄, 우리 팀 줄 안의 내 카드, 오른쪽 운영법 패널, 직접 그린 영웅·맵·티어 그림)과 **역할을 바꿀 때 우리 팀이 겹치던 버그** (요청 반영, 16장).
+> 5차 수정: **공식 이미지** — 영웅 초상화 54장과 맵 이미지 31장을 owc 데이터 릴리스에서 가져와 씀. "블리자드 공식 이미지는 쓰지 않음" 규칙을 이미지에 한해 바꿈. 티어 배지는 직접 그린 것 그대로 (요청 반영, 17장).
 > 표시: **[해석]** 말씀에 없어서 제가 정한 것 · **[변경]** 말씀이나 프로토타입과 달라지는 것 · **[질문]** 답이 필요했던 것 (14장에 결정 기록)
 
 ## 0. 요약
@@ -33,7 +34,7 @@
 | R6 | **바꿀 점 2** 주 1회 Actions가 owc 최신 릴리스와 ATHENA 통계를 받아 JSON을 다시 만들고, 검증을 통과했을 때만 반영. 실패하면 이전 데이터를 그대로 둠 | 9장 |
 | R7 | **바꿀 점 3** 통계 지역 | **2차: 한국(Korea)으로 고정**. 화면에 지역·시즌·티어·수집일 표시 |
 | R8 | **바꿀 점 4** 테스트: 예시 조합 1~3위 74·71·68 점수 테스트, 데이터 검증 스크립트(영웅 54, 맵 31, 통계 검증식) | 10장. 검증은 9개 티어 모두에 적용 |
-| R9 | 지킬 것: 블리자드 이미지·로고 없음(직접 그린 SVG 아이콘만), 광고·후원 없음, 하단 출처·라이선스 고지 유지, 스크래핑은 주 1회·요청 간격·UA에 레포 주소, UI 한국어 · 식별자 영어 · 주석과 README 한국어, LICENSE를 코드와 데이터로 나눔 | 11장. **[질문 1]** "HTML만" 규칙은 바뀌어야 함 |
+| R9 | 지킬 것: 블리자드 이미지·로고 없음(직접 그린 SVG 아이콘만. **17장에서 바뀜**: 영웅 초상화 · 맵 이미지는 씀, 로고 · 랭크 엠블럼은 여전히 안 씀), 광고·후원 없음, 하단 출처·라이선스 고지 유지, 스크래핑은 주 1회·요청 간격·UA에 레포 주소, UI 한국어 · 식별자 영어 · 주석과 README 한국어, LICENSE를 코드와 데이터로 나눔 | 11장. **[질문 1]** "HTML만" 규칙은 바뀌어야 함 |
 | R10 | 진행: PLAN 승인 → 단계별 conventional commits → README에 로컬 미리보기와 GitHub Pages 설정 방법 | 12장 |
 | R11 | 그 밖의 화면 구성, 문구, 점수 공식은 프로토타입과 같게 | 바뀌는 문구는 7.3장에 모두 나열 |
 | R12 | **2차 추가** 우리끼리 쓰는 사이트라서 통계 지역은 한국 고정. 지역 선택 UI는 없음 | |
@@ -46,7 +47,7 @@
 3. **[변경]** 화면에 티어 선택 상자가 하나 생기고, 출처 기준 문구가 "Americas"에서 "한국 · 티어"로 바뀝니다. 바뀌는 문구는 7.3장에 모두 적었습니다.
 4. **[해석]** 모드는 경쟁전으로 고정합니다. ATHENA의 빠른대전 선택은 넣지 않습니다.
 5. **[해석]** 고른 티어는 localStorage에 저장합니다. 가중치처럼 "예시 조합"을 눌러도 유지됩니다. 기본값은 "전체 유저"입니다.
-6. **[해석]** ATHENA의 랭크 엠블럼 이미지는 블리자드 이미지라서 쓰지 않습니다. 티어는 글자로만 표시합니다.
+6. **[해석]** ATHENA의 랭크 엠블럼 이미지는 블리자드 이미지라서 쓰지 않습니다. 티어는 글자로만 표시합니다. (16장에서 직접 그린 배지를 붙였고, 17장에서도 엠블럼은 쓰지 않습니다)
 7. **[해석]** 우리끼리 쓰는 사이트이므로 검색엔진에 노출되지 않게 `<meta name="robots" content="noindex">`를 넣습니다. GitHub Pages 사이트는 주소를 아는 사람이면 누구나 열 수 있습니다(무료·Pro 계정 기준, 접근 제한은 Enterprise만 가능). 그래서 출처 고지와 비상업 원칙은 그대로 지킵니다.
 8. **[변경]** OWC로 넘기던 링크와 관련된 문구가 바뀝니다(7.3장).
 9. **[해석]** "영웅 54명, 맵 31개" 검사는 설정값(`EXPECTED_HEROES`, `EXPECTED_MAPS`)으로 둡니다. 새 영웅이 나오면 검증이 실패해 갱신이 멈추고, 매핑과 기대값을 고친 뒤 다시 돌립니다. 의도된 안전장치입니다.
@@ -76,7 +77,7 @@
 ### 2.2 owc 데이터 릴리스
 
 - 최신 태그는 `guide-data-2026-12-06`으로 프로토타입과 같습니다. 지금 보이는 릴리스는 11-08, 11-29, 12-06 세 개라서 주기가 일정하지 않고 오래된 태그는 사라질 수 있습니다. 그래서 항상 "가장 최신 `guide-data-YYYY-MM-DD`"를 고르고 태그를 `meta.json`에 기록합니다. 세 개 모두 일요일 15시 무렵(UTC)에 올라왔습니다.
-- 에셋은 4.1MB입니다. `src/data/overwatch.json`(2.8MB), `src/data/guide.json`(1.5MB) 외에 **`public/guide-images/`에 영웅 54개·맵 31개 이미지**가 들어 있습니다. 두 JSON만 골라서 풉니다.
+- 에셋은 4.1MB입니다. `src/data/overwatch.json`(2.8MB), `src/data/guide.json`(1.5MB) 외에 **`public/guide-images/`에 영웅 54개·맵 31개 이미지**가 들어 있습니다. 두 JSON만 골라서 풉니다. (17장에서 이미지도 꺼내게 바꿈)
 - 본문
   - 상성 평가 2,864개 중 본문이 있는 것 2,652개(그중 각주 있는 것 335개), 궁합 평가 2,816개 중 본문 1,827개(각주 155개).
   - 평문입니다. HTML이나 위키 문법이 없고, 줄바꿈이 있는 본문 160개는 문단으로 나눕니다. 길이 중앙값 281자, 최대 1,677자.
@@ -279,7 +280,7 @@ ow-pick/
 
 ```
 [매주 · update-data.yml]
-  fetch-owc ───────► .cache/owc/<tag>/src/data/{overwatch,guide}.json   (이미지는 풀지 않음)
+  fetch-owc ───────► .cache/owc/<tag>/src/data/{overwatch,guide}.json   (이미지는 풀지 않음 → 17장에서 초상화 · 맵 이미지도 꺼냄)
   athena ──────────► /en HTML 1쪽: 시즌 키(S5_mid), 영문 이름·역할
        │             /api 9티어 × (hero-tier-season 1 + map-heroes 31) = 288건
        │             region=Korea, mode=competitive, 순차, 3~4초 간격 (약 17분)
@@ -741,7 +742,7 @@ export async function latestGuideRelease(token?: string): Promise<{ tag: string;
   return { tag: cands[0].tag, date: cands[0].date, assetUrl: cands[0].asset!.browser_download_url };
 }
 
-/** .cache/owc/<tag>/src/data/{overwatch,guide}.json 준비. 이미지 등 나머지는 풀지 않음 */
+/** .cache/owc/<tag>/src/data/{overwatch,guide}.json 준비. 이미지 등 나머지는 풀지 않음 (17장에서 바뀜) */
 export async function fetchOwc(cacheDir: string, token?: string): Promise<{ tag: string; date: string; dir: string }> {
   const r = await latestGuideRelease(token);
   const dir = path.join(cacheDir, r.tag);
@@ -1036,7 +1037,7 @@ jobs:
   - 상표: Overwatch와 영웅 이름은 Blizzard Entertainment의 상표.
   - owc 코드는 AGPL이라 가져오지 않습니다. 릴리스 데이터만 씁니다. ATHENA의 클라이언트 코드도 가져오지 않고, 평균·등급 규칙만 같은 결과가 나오게 직접 구현합니다.
 - 화면: 바닥글 고지는 그대로 두고(7.3장 문구만 수정), 펼친 본문마다 출처 문서 이름과 라이선스를 한 줄로 붙입니다. 광고·후원 링크는 없습니다.
-- 이미지: owc 아카이브의 이미지, ATHENA·Blizzard의 초상화와 랭크 엠블럼은 쓰지 않습니다. 프로토타입의 직접 그린 SVG(역할 아이콘, 별)만 씁니다.
+- 이미지: owc 아카이브의 이미지, ATHENA·Blizzard의 초상화와 랭크 엠블럼은 쓰지 않습니다. 프로토타입의 직접 그린 SVG(역할 아이콘, 별)만 씁니다. **[변경] 17장**: owc 아카이브의 영웅 초상화와 맵 이미지를 씁니다(LICENSE-DATA.md 4번, 바닥글에 Blizzard 고지). 랭크 엠블럼과 로고는 여전히 쓰지 않습니다.
 
 ---
 
@@ -1235,7 +1236,7 @@ export function changeRole(s: State, d: GameData, role: Role): void   // remapAl
 
 ### 16.1 정한 것
 
-1. **[해석]** 영웅 얼굴 · 맵 · 티어 그림: 공식 초상화, 맵 스크린샷, 랭크 엠블럼은 모두 블리자드 이미지라서 처음 정한 규칙("블리자드 공식 이미지와 로고는 쓰지 마. 텍스트와 직접 그린 아이콘만.")에 걸립니다. 그래서 **직접 그린 SVG**로 넣었습니다(16.5). 공식 이미지로 바꾸려면 이 규칙을 바꿔야 해서 따로 여쭙니다.
+1. **[해석]** 영웅 얼굴 · 맵 · 티어 그림: 공식 초상화, 맵 스크린샷, 랭크 엠블럼은 모두 블리자드 이미지라서 처음 정한 규칙("블리자드 공식 이미지와 로고는 쓰지 마. 텍스트와 직접 그린 아이콘만.")에 걸립니다. 그래서 **직접 그린 SVG**로 넣었습니다(16.5). 공식 이미지로 바꾸려면 이 규칙을 바꿔야 해서 따로 여쭙니다. → 여쭌 뒤 영웅 · 맵은 공식 이미지로 바꿨습니다(17장). 직접 그린 아바타와 맵 풍경은 이미지가 없을 때 대신 보입니다.
 2. **[해석]** 공격 · 수비 버튼에 칼과 성탑, 내 역할 버튼에 역할 아이콘, 밴 라벨에 금지 표시를 앞에 붙입니다.
 3. **[변경]** 헤더 밑에 **설정 줄** 하나: 맵 · 공수 · 티어 · 밴. 맵은 드롭다운 대신 맵 그림이 있는 버튼이고, 누르면 모드별로 그림과 이름이 나오는 선택 창이 열립니다. 쟁탈 맵이면 공수 버튼을 끄고 라벨을 `공수 구분 없는 맵`으로 바꿉니다. 내 역할은 우리 팀 머리로 옮깁니다(우리 팀 줄 안에 내 카드가 들어가므로).
 4. **[해석]** **밴 카드**: 빨간 바탕, 흑백 아바타에 빨간 사선, 이름에 취소선. ×로 해제합니다.
@@ -1354,3 +1355,69 @@ export interface Benched { id: HeroId; party: boolean }   // 역할을 바꿀 �
 2. `feat(ui): 직접 그린 영웅 아바타 · 맵 그림 · 티어 배지`
 3. `feat(ui): 설정 줄, 우리 팀 안 내 카드, 오른쪽 운영법 패널, 추천 목록 시트`
 4. `docs: 화면 개편과 역할 바꾸기 (PLAN 16장, README, 데이터 라이선스)`
+
+## 17. 공식 이미지: 영웅 초상화와 맵 이미지 (2026-12-08 요청)
+
+요청 원문:
+
+> athena 사이트나 owc 사이트에 있는 이미지 쓰면 안돼?
+>
+> 공식 이미지를 사용해줘
+
+두 사이트의 이미지는 모두 Blizzard 것입니다. owc는 데이터 릴리스(`guide-data-*`)에 영웅 초상화와 맵 이미지를 넣어 두었고, ATHENA는 Blizzard CDN과 Fandom 위키의 이미지를 바로 불러 씁니다. Blizzard 법률 FAQ는 웹 페이지에 Blizzard 이미지를 쓰는 것을 "일정한 한도 안에서" 허락합니다(비상업 · 개인 용도, 저작권 · 상표 고지 유지, 고치지 않음, 언제든 거둘 수 있음). 그래서 처음 규칙("블리자드 공식 이미지와 로고는 쓰지 마")을 **이미지에 한해** 바꾸고, 남의 서버를 바로 부르는 대신 owc 릴리스의 이미지를 레포에 두고 씁니다.
+
+### 17.1 정한 것
+
+1. **[변경]** 영웅 초상화 54장(256×256 WebP, 8~19KB)과 맵 이미지 31장(200×112~125 WebP, 4~8KB)을 owc 릴리스 `public/guide-images/`에서 꺼내 `public/data/img/heroes/<영웅 id>.webp`, `public/data/img/maps/<맵 slug>.webp`에 둡니다. 모두 833KB. 주간 갱신이 같이 갱신합니다.
+2. **[해석]** 티어 배지는 직접 그린 것 그대로입니다. owc 릴리스에 랭크 엠블럼이 없고, 받으려면 Blizzard CDN에서 따로 받아야 합니다. 로고도 쓰지 않습니다.
+3. **[해석]** 네온 교차로는 owc 릴리스에 3840×2077 JPG(1.9MB)로만 들어 있습니다. 그대로 올리면 맵 선택 창을 열 때마다 1.9MB를 받게 되어, 가운데를 16:10으로 잘라 다른 맵과 비슷한 200×125 WebP(6KB)로 한 번 줄였습니다(Pillow, 품질 80). 주간 갱신은 owc에서 쓸 수 있는 이미지를 얻지 못하면 **커밋된 이미지를 그대로 쓰므로** 이 파일이 남고, owc가 WebP를 내면 그것으로 바뀝니다.
+4. **[해석]** 이미지를 못 받으면(파일 없음, 연결 끊김) 그 자리는 16장의 직접 그린 그림으로 보입니다. 아바타는 초상화 밑에 글자 아바타를 깔아 두고 초상화만 지우고, 맵은 그린 풍경으로 바꿉니다. 한 번 실패한 주소는 다시 그릴 때 또 요청하지 않습니다.
+5. **[해석]** 보드 배경의 맵 이미지는 보드 전체에 깔되, 흐리게(blur 2px) 하고 `mix-blend-mode: luminosity`로 파랑 · 빨강 팀 색에 물들여 투명도 34%로 둡니다. 위로 갈수록 투명해서 팀 이름 · 슬롯 글자가 잘 읽힙니다. 좁은 화면에서는 우리 팀 위쪽 190px에만 깝니다.
+6. **[변경]** 바닥글에 Blizzard 고지(`©2016 Blizzard Entertainment, Inc. All rights reserved. Overwatch is a trademark or registered trademark of Blizzard Entertainment, Inc. in the U.S. and/or other countries.`)와 이미지 출처, "Blizzard가 만들거나 승인 · 후원한 것이 아님"을 적습니다. Blizzard 저작권 고지 페이지에는 기호가 ®로 찍혀 있지만 저작권 기호 ©로 씁니다.
+
+### 17.2 파이프라인
+
+```
+readOwcArchive(gz)
+  JSON 두 개 (전과 같음)
+  readOwcImages: 아카이브 안 이름을 영웅 id와 guide.json 맵의 image('./guide-images/maps/리알토.webp')로 정해 메모리로 꺼냄
+                 image는 './guide-images/maps/' 바로 아래 파일만 받음. 아카이브의 이름을 파일을 쓸 경로로 쓰지 않음
+                 WebP 머리(RIFF · VP8 / VP8L / VP8X)를 읽어 WebP가 아니거나 200KB · 1024px를 넘으면 빼고 까닭을 적음
+buildData       이미지가 있는 영웅 · 맵에 img = 내용 SHA-256 앞 8자리. BuiltData.images = { heroes: id → 바이트, maps: slug → 바이트 }
+keepPrevImages  img가 없는 영웅 · 맵은 커밋된 이미지(prev)를 그대로 씀
+validateData    6. 이미지: img가 있으면 파일이 있고, WebP이고, 상한 안이고, 해시가 맞는지(오류). 없으면 주의. 영웅 id 모양(파일 이름에 씀)
+writeBuilt      img/heroes · img/maps에 바이트 그대로. 더는 없는 .webp는 지움
+readBuilt       img 값이 있는 것만 읽음 (쓰고 다시 읽으면 같은 값)
+update-data     쓰지 못한 owc 이미지와 까닭, 커밋된 것을 그대로 쓴 것을 실행 요약에 '정보'로
+```
+
+- 사이트는 `data/img/heroes/<id>.webp?v=<img>`로 부릅니다. 이미지가 바뀌면 해시가 바뀌어 새로 받습니다.
+- `.gitattributes`에 `*.webp binary`.
+
+### 17.3 코드
+
+```ts
+// scripts/lib/webp.ts (새 파일)   webpSize(b) → {w, h} | null · imageProblem(b, {maxBytes, maxSide}) → 까닭 | null
+// scripts/fetch-owc.ts           mapImageName(mp) · readOwcImages(gz, heroes, maps) → { heroes, maps, skipped }
+// scripts/build-data.ts          imageHash(b) · keepPrevImages(cur, prev) → ['맵 네온-교차로', …]
+// scripts/lib/io.ts              writeBytes · readBytes · removeStale(dir, keep, ext)  (removeStaleJson을 대신함)
+// scripts/config.ts              CONFIG.owc.heroImages · CONFIG.owc.site · CONFIG.image = { maxBytes: 200_000, maxSide: 1024 }
+// src/types.ts                   HeroBase.img? · MapBase.img?
+// src/ui/art.ts                  avatar에 초상화 img, mapThumb · mapBackdrop은 맵 이미지(없으면 그린 그림), installImageFallback()
+```
+
+### 17.4 테스트
+
+- `tests/webp.test.ts`: VP8 · VP8L · VP8X 머리에서 가로 · 세로, WebP가 아니거나 잘렸거나 뒤에 붙은 것, 상한.
+- `tests/owc-images.test.ts`: 아카이브에서 꺼내기와 거르기(없음, 너무 큼, JPG, 이상한 image 값 `../../../etc/passwd`), `mapImageName`.
+- `tests/build-data.test.ts`: img 해시, 파일 키, keepPrevImages, 쓰고 다시 읽기, 없어진 이미지 지우기.
+- `tests/validate.test.ts`: 이미지가 없으면 주의만, 파일 없음 · WebP 아님 · 너무 큼 · 해시 다름 · img 없이 파일만 · 목록에 없는 영웅이면 오류, 영웅 id 모양.
+- `tests/equivalence.test.ts`: 실제 2026-12-06 릴리스에서 초상화 54장, 맵 이미지는 네온 교차로만 없음. 프로토타입과 비교할 때는 img를 뺌. 모두 122개.
+- 화면은 jsdom 스크립트(아바타마다 초상화 · 글자 · 역할 아이콘, 맵 버튼 · 선택 창 · 보드 배경 이미지, 이미지를 못 받았을 때 그린 그림으로 바뀌고 다시 요청하지 않음)와 Edge headless 스크린샷(1440×1000 밝은 · 어두운 테마, 390px, 맵 선택 창, 영웅 선택 창, 추천 목록, 이미지를 일부러 지운 빌드)으로 확인했습니다.
+
+### 17.5 커밋
+
+1. `feat(data): owc 묶음에서 영웅 초상화 · 맵 이미지를 꺼내 검사하고 public/data/img에 씀`
+2. `feat(data): 영웅 초상화 54장 · 맵 이미지 31장 (블리자드 이미지, LICENSE-DATA 4번)`
+3. `feat(ui): 영웅 초상화 · 맵 이미지 (못 받으면 직접 그린 그림), 바닥글에 Blizzard 고지`
+4. `docs: 공식 이미지 (PLAN 17장, README)`

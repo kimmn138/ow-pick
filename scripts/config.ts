@@ -44,7 +44,7 @@ export const CONFIG = {
     site: 'public',
   },
   /** 블리자드 이미지(영웅 초상화 · 맵 이미지) 한 장의 상한. 넘으면 쓰지 않음.
-   *  owc 묶음의 것은 영웅 256×256 · 9~19KB, 맵 200×125 · 4~8KB */
+   *  owc 묶음의 것은 영웅 256×256 · 8~19KB, 맵 200×112~125 · 4~8KB */
   image: { maxBytes: 200_000, maxSide: 1024 },
 } as const;
 
