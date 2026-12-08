@@ -42,3 +42,6 @@ export function toast(t: string, ms = 1800): void {
   clearTimeout(toastT);
   toastT = window.setTimeout(() => el.classList.remove('on'), ms);
 }
+
+/** 넓은 화면(보드 옆에 운영법 패널)인지. styles.css의 1180px 기준과 같음 */
+export const wide = () => window.matchMedia?.('(min-width:1180px)').matches ?? true;

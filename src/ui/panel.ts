@@ -1,4 +1,4 @@
-// 운영법 패널: 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업에
+// 운영법 패널(보드 오른쪽): 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업에
 // 통계 기준 줄(지역 · 모드 · 티어)을 더했고, 상대법·궁합은 OWC 링크 대신 이 자리에서 나무위키 본문을 펼칩니다.
 // 상대가 없을 때(시작 픽)는 자주 나오는 상대로 게임 플랜과 상대 목록을 채웁니다.
 import { ctx } from '../ctx.ts';
@@ -6,6 +6,7 @@ import { CL, MU_L, ROLE, SY_L, W_LABEL, f1, fmt, josa } from '../core/ko.ts';
 import { likelyTeam, pairVal, rate, sideRecs } from '../core/score.ts';
 import { ensureText, textOf, textStatus } from '../data/texts.ts';
 import type { Eval, HeroId, MapStat, PairDetail, WeightKey } from '../types.ts';
+import { avatar } from './art.ts';
 import { pairHTML } from './body.ts';
 import { $, esc, fieldPlace, lastName, names, nm, tierB } from './dom.ts';
 import { statsBasis } from './stamp.ts';
@@ -89,7 +90,7 @@ function muRow(c: HeroId, e: PairDetail, pre = ''): string {
   const lab = e.mirror ? '미러전' : e.v === null ? '평가 없음' : MU_L(e.v);
   const cls = e.mirror || e.v === null ? 'z0' : CL(e.v);
   const src = e.mirror ? '같은 영웅끼리의 대결' : `${nm(c)} 문서: ${x === null ? '평가 없음' : MU_L(x)} · ${nm(e.id)} 문서: ${y === null ? '평가 없음' : nm(e.id) + ' ' + MU_L(y)}`;
-  return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${pre}${src}</small></span>${readHTML('mu', c, e.id)}</li>`;
+  return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${avatar(e.id, 's')}vs ${nm(e.id)}</b><small>${pre}${src}</small></span>${readHTML('mu', c, e.id)}</li>`;
 }
 
 function planHTML(f: Eval): string {
@@ -230,7 +231,7 @@ export function renderPanel(f: Eval | null): void {
           const lab = a.v === null ? '평가 없음' : SY_L(a.v);
           const cls = a.v === null ? 'z0' : CL(a.v);
           const src = `${nm(c)} 문서: ${x === null ? '평가 없음' : SY_L(x)} · ${nm(a.id)} 문서: ${y === null ? '평가 없음' : SY_L(y)}`;
-          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${nm(a.id)}${josa(d.by[a.id].name, '과', '와')} 함께</b><small>${src}</small></span>${readHTML('sy', c, a.id)}</li>`;
+          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>${avatar(a.id, 's')}${nm(a.id)}${josa(d.by[a.id].name, '과', '와')} 함께</b><small>${src}</small></span>${readHTML('sy', c, a.id)}</li>`;
         })
         .join('')}</ul>`
     : '<p class="fine">우리 팀 슬롯에 영웅을 넣으면 아군별 시너지 평가가 나옵니다.</p>';
@@ -254,7 +255,8 @@ export function renderPanel(f: Eval | null): void {
     if (det.rec && det.rec[1]) mapHTML += `<p class="recs">${esc(det.rec[1])}</p>`;
   }
   const owcUrl = `${OWC}?view=matchups&hero=${encodeURIComponent(c)}${m ? '&map=' + encodeURIComponent(m.id) : ''}`;
-  P.innerHTML = `<header class="ph"><div><p class="lab">운영법 · ${ROLE[h.role]} · 전체 ${f.rank}위</p><h2 class="disp">${esc(h.name)}</h2><div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}</div></div><div class="big">${f.score}<small>점</small></div></header>
+  P.innerHTML = `<header class="ph"><div class="phn">${avatar(c, 'l')}<div><p class="lab">운영법 · ${ROLE[h.role]} · 전체 ${f.rank}위</p><h2 class="disp">${esc(h.name)}</h2></div></div><div class="big">${f.score}<small>점</small></div></header>
+    <div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}</div>
     <div class="brk">${breakdownHTML(f)}</div>
     <h3>게임 플랜</h3>${planHTML(f)}
     <h3>${muTitle}</h3>${muHTML}

@@ -28,9 +28,11 @@ export interface Ctx {
   field: Likely[] | null;
   /** 2·3인큐 조합 추천. 파티원을 고르지 않았으면 null */
   party: { combos: Combo[]; base: Combo | null } | null;
-  /** 1위 카드와 운영법 패널에 보이는 영웅 */
+  /** 내 카드와 운영법 패널에 보이는 영웅 */
   focus: Eval | null;
   showAll: boolean;
+  /** 추천 목록(내 카드를 누르면 열림)이 열려 있는지. 저장하지 않음 */
+  rkOpen: boolean;
   /** 내 역할을 바꿀 때 우리 팀에서 뺀 영웅. 역할을 되돌리면 다시 넣음 (core/state.ts changeRole). 저장하지 않음 */
   bench: Benched[];
   /** 운영법 패널에서 펼친 본문. 키 = 'mu:<상대>' 또는 'sy:<아군>'. 저장하지 않음 */
@@ -55,6 +57,7 @@ export const ctx: Ctx = {
   party: null,
   focus: null,
   showAll: false,
+  rkOpen: false,
   bench: [],
   open: new Set(),
   openFor: null,

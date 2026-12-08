@@ -1,6 +1,6 @@
 // 진입점: 데이터를 받고, 저장된 상태를 되살리고, 첫 화면을 그립니다.
 // 첫 화면은 등급·통계 데이터만으로 그리고, 나무위키 본문 파일은 나중에 받습니다(data/texts.ts).
-import { applyStats, bindEvents, loadSaved, render } from './app.ts';
+import { applyStats, bindEvents, loadSaved, measure, render } from './app.ts';
 import { ctx } from './ctx.ts';
 import { EXAMPLE, norm } from './core/state.ts';
 import { normTiers } from './core/stats.ts';
@@ -8,6 +8,7 @@ import { loadBase, loadStats } from './data/load.ts';
 import { setTextListener } from './data/texts.ts';
 import type { RankTier, TierStats } from './types.ts';
 import { $, esc, toast } from './ui/dom.ts';
+import { initMapPicker } from './ui/mappick.ts';
 import { refreshBodies } from './ui/panel.ts';
 import { renderStamp } from './ui/stamp.ts';
 import { initTierBox } from './ui/tier.ts';
@@ -33,30 +34,22 @@ async function boot(): Promise<void> {
   try {
     [base, first] = await Promise.all([loadBase(), firstStats(normTiers((saved as { tiers?: unknown } | null)?.tiers))]);
   } catch (err) {
-    $('#focus').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요. (${esc((err as Error).message)})</p>`;
+    $('#alS').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. 새로고침해 주세요. (${esc((err as Error).message)})</p>`;
+    $('#panel').innerHTML = '';
     return;
   }
   ctx.meta = base.meta;
   ctx.base = { heroes: base.heroes, maps: base.maps };
   applyStats(first.tiers, first.stats);
-  const maps = base.maps;
-  const modes = [...new Set(maps.map(m => m.mode))];
-  $('#mapSel').innerHTML =
-    '<option value="">맵 선택 안 함</option>' +
-    modes
-      .map(
-        md =>
-          `<optgroup label="${esc(md)}">${maps
-            .filter(m => m.mode === md)
-            .map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`)
-            .join('')}</optgroup>`,
-      )
-      .join('');
+  initMapPicker();
   ctx.S = norm(saved || structuredClone(EXAMPLE), ctx.d);
   ctx.S.tiers = [...ctx.statsTiers];
   renderStamp();
   renderWeights();
   render();
+  measure();
+  // 글꼴이 늦게 오면 머리말 높이가 바뀌므로 다시 잼
+  void document.fonts?.ready.then(measure);
   ctx.ready = true;
   if (first.fellBack) toast('고른 티어의 통계를 불러오지 못해 전체 유저로 보여 줘요');
 }

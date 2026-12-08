@@ -1,10 +1,11 @@
-// 영웅 선택 창 (이름·초성·영문 검색). 프로토타입과 같은 마크업입니다. 고른 뒤의 상태 변경은 app.ts의 choose()가 합니다.
+// 영웅 선택 창 (이름·초성·영문 검색). 프로토타입과 같은 마크업에 아바타를 더했습니다. 고른 뒤의 상태 변경은 app.ts의 choose()가 합니다.
 // 우리 팀·상대 팀 슬롯은 그 슬롯 역할 영웅만 보여 줍니다(한 팀은 탱커 1 · 딜러 2 · 지원 2, PLAN 16장). 역할 탭은 밴할 때만.
 import { type Team, ctx } from '../ctx.ts';
 import { ROLE, cho, f1, josa } from '../core/ko.ts';
 import { SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Hero, Role } from '../types.ts';
-import { $, $$, esc, icon } from './dom.ts';
+import { avatar } from './art.ts';
+import { $, $$, esc } from './dom.ts';
 
 function hit(h: Hero, q: string): boolean {
   q = q.toLowerCase().replace(/[\s.:\-]/g, '');
@@ -36,7 +37,7 @@ export function pickerList(): void {
         const banned = pick.team !== 'bans' && S.bans.includes(h.id);
         const other = pick.team === 'enemies' ? S.allies.includes(h.id) : pick.team === 'allies' ? S.enemies.includes(h.id) : false;
         const note = banned ? '밴됨' : taken ? '이미 선택' : other ? (pick.team === 'enemies' ? '우리 팀에도 있음' : '상대 팀에도 있음') : `시즌 ${h.tier} · 승률 ${f1(h.win)}%`;
-        return `<button class="hb${h.id === cur ? ' cur' : ''}" data-hero="${h.id}"${taken || banned ? ' disabled' : ''}>${icon(h.role)}<span><b>${esc(h.name)}</b><small>${esc(note)}</small></span></button>`;
+        return `<button class="hb${h.id === cur ? ' cur' : ''}" data-hero="${h.id}"${taken || banned ? ' disabled' : ''}>${avatar(h.id)}<span><b>${esc(h.name)}</b><small>${esc(note)}</small></span></button>`;
       })
       .join('') || none;
   $('#pkN').textContent = `${list.length}명`;

@@ -1,17 +1,18 @@
-// 2·3인큐 조합 추천 상자. 보드에서 파티원을 고르면 순위 목록 위에 나옵니다. 계산은 core/party.ts
+// 2·3인큐 조합 추천 상자. 보드에서 파티원을 고르면 추천 목록(내 카드를 누르면 열림)의 맨 위에 나옵니다. 계산은 core/party.ts
 import { ctx } from '../ctx.ts';
 import { CL, ROLE, SY_L } from '../core/ko.ts';
 import { pairVal } from '../core/score.ts';
 import type { Combo, HeroId, PartyPick } from '../types.ts';
-import { $, icon, nm } from './dom.ts';
+import { avatar } from './art.ts';
+import { $, nm } from './dom.ts';
 
 /** '나' 또는 파티원의 역할 이름 */
 const who = (p: PartyPick) => (p.slot === null ? '나' : ROLE[p.role]);
 
-/** 파티원 한 사람: 역할 아이콘, 나/역할, 영웅, 개인 점수, 지금 영웅에서 바뀌는지 */
+/** 파티원 한 사람: 아바타, 나/역할, 영웅, 개인 점수, 지금 영웅에서 바뀌는지 */
 function memberHTML(p: PartyPick): string {
   const ch = p.slot === null || !p.cur ? '' : p.cur === p.ev.id ? '그대로' : `${nm(p.cur)}에서 바꿈`;
-  return `<span class="cpm">${icon(p.role)}<small>${who(p)}</small><b>${nm(p.ev.id)}</b><em>${p.ev.score}</em>${ch ? `<small class="cch">${ch}</small>` : ''}</span>`;
+  return `<span class="cpm">${avatar(p.ev.id, 's')}<small>${who(p)}</small><b>${nm(p.ev.id)}</b><em>${p.ev.score}</em>${ch ? `<small class="cch">${ch}</small>` : ''}</span>`;
 }
 
 /** 파티원끼리 궁합 칩: 가장 좋은 쌍(좋음 이상)과 가장 나쁜 쌍(나쁨 이하) */

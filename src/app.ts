@@ -1,5 +1,5 @@
 // 상태 바꾸기, 다시 그리기, 이벤트 연결. 프로토타입 스크립트의 state·copy·events 부분입니다.
-// 역할을 바꿀 때 겹치는 우리 팀 영웅을 빼고 알리는 부분은 PLAN 16장입니다.
+// 내 카드를 누르면 열리는 추천 목록과 맵 선택 창, 역할을 바꿀 때의 알림은 PLAN 16장입니다.
 import { type Team, ctx } from './ctx.ts';
 import { ROLE, josa } from './core/ko.ts';
 import { partyCombos } from './core/party.ts';
@@ -8,10 +8,11 @@ import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summ
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
-import { renderBoard } from './ui/board.ts';
+import { renderBoard, syncMeBtn } from './ui/board.ts';
 import { renderCombos } from './ui/combo.ts';
-import { $, toast } from './ui/dom.ts';
+import { $, toast, wide } from './ui/dom.ts';
 import { renderList } from './ui/list.ts';
+import { closeMapPicker, openMapPicker } from './ui/mappick.ts';
 import { renderPanel, toggleBody } from './ui/panel.ts';
 import { closePicker, openPicker, pickerList } from './ui/picker.ts';
 import { renderStamp } from './ui/stamp.ts';
@@ -84,6 +85,12 @@ export function render(): void {
   $<HTMLButtonElement>('#undo').disabled = !ctx.hist.length;
 }
 
+/** 운영법 패널 높이: 처음 화면에서 패널 아래 끝이 창 안에 들어오게 패널 위치를 잼 (styles.css의 --ptop) */
+export function measure(): void {
+  const g = document.querySelector('.mgrid');
+  if (g) document.documentElement.style.setProperty('--ptop', `${Math.round(g.getBoundingClientRect().top + window.scrollY)}px`);
+}
+
 /** 되돌리기 기록을 남기고 상태를 바꾼 뒤 저장하고 다시 그림. 조합을 바꾸면 예시 조합 안내를 숨김 */
 export function mutate(fn: () => void, keepExample = false): void {
   ctx.hist.push(JSON.stringify(ctx.S));
@@ -93,6 +100,9 @@ export function mutate(fn: () => void, keepExample = false): void {
   save();
   render();
 }
+
+/** 다시 그리면 버튼이 새로 만들어지므로 키보드 포커스를 같은 버튼으로 */
+const refocus = (sel: string) => document.querySelector<HTMLElement>(sel)?.focus();
 
 function choose(id: HeroId): void {
   const p = ctx.pick;
@@ -106,6 +116,29 @@ function choose(id: HeroId): void {
     } else S[p.team][p.i] = id;
   });
   closePicker();
+}
+
+// ── 추천 목록 (내 카드를 누르면 열림) ───────────────────────
+
+/** 추천 목록 열기. combos = 파티 조합부터 보이게, focusList = 키보드로 열었으면 고른 줄로 포커스 */
+function openSheet(focusList: boolean, combos = false): void {
+  ctx.rkOpen = true;
+  $('#rk').hidden = false;
+  syncMeBtn();
+  const body = $('#rkb');
+  const sel = document.querySelector<HTMLElement>('#rank .row.sel .rb') ?? document.querySelector<HTMLElement>('#rank .rb');
+  if (combos || !sel) body.scrollTop = 0;
+  else if (sel) body.scrollTop = Math.max(0, sel.offsetTop - body.offsetTop - 60);
+  if (combos) refocus('#cList .cap');
+  else if (focusList && sel) sel.focus();
+}
+
+function closeSheet(returnFocus: boolean): void {
+  if (!ctx.rkOpen) return;
+  ctx.rkOpen = false;
+  $('#rk').hidden = true;
+  syncMeBtn();
+  if (returnFocus) refocus('#meBtn');
 }
 
 /** 역할을 바꾼 뒤 알림: 뺀 영웅과 다시 넣은 영웅 */
@@ -163,19 +196,18 @@ export function bindEvents(): void {
         const S = ctx.S;
         S.party = S.party.includes(i) ? S.party.filter(x => x !== i) : normParty([...S.party, i]);
       }, true);
-      // 다시 그리면 버튼이 새로 만들어지므로 키보드 포커스를 같은 버튼으로
-      document.querySelector<HTMLElement>(`[data-party="${i}"]`)?.focus();
+      refocus(`[data-party="${i}"]`);
       return;
     }
     if (ds.combo) {
       const c = ctx.party?.combos[+ds.combo];
       if (!c) return;
-      // 파티원 슬롯에 조합의 영웅을 넣고 내 픽은 조합의 내 영웅으로
+      // 파티원 슬롯에 조합의 영웅을 넣고 내 픽은 조합의 내 영웅으로. 목록을 닫아 바뀐 보드를 보여 줌
       mutate(() => {
         for (const p of c.picks) if (p.slot !== null) ctx.S.allies[p.slot] = p.ev.id;
         ctx.S.sel = c.picks[0].ev.id;
       });
-      document.querySelector<HTMLElement>(`[data-combo="${ds.combo}"]`)?.focus();
+      closeSheet(true);
       toast('조합을 적용했어요');
       return;
     }
@@ -184,10 +216,16 @@ export function bindEvents(): void {
       mutate(() => {
         ctx.S.bans = ctx.S.bans.filter(x => x !== id);
       });
+      refocus('#addBan');
       return;
     }
-    if (b.id === 'addBan') {
-      openPicker('bans', 0);
+    if (ds.map !== undefined) {
+      const v = ds.map;
+      closeMapPicker();
+      if (v !== ctx.S.map)
+        mutate(() => {
+          ctx.S.map = v;
+        });
       return;
     }
     if (ds.side && !b.disabled) {
@@ -216,7 +254,9 @@ export function bindEvents(): void {
       ctx.S.sel = ds.pick;
       save();
       render();
-      if (window.innerWidth < 900) $('#panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // 넓은 화면은 목록을 연 채로 옆 운영법 패널과 비교, 좁은 화면은 닫고 내 카드로
+      if (wide()) refocus(`[data-pick="${ds.pick}"]`);
+      else closeSheet(true);
       return;
     }
     if (ds.star) {
@@ -224,6 +264,7 @@ export function bindEvents(): void {
       mutate(() => {
         ctx.S.pool = ctx.S.pool.includes(id) ? ctx.S.pool.filter(x => x !== id) : [...ctx.S.pool, id];
       }, true);
+      refocus(`[data-star="${id}"]`);
       return;
     }
     if (ds.hero) {
@@ -236,12 +277,29 @@ export function bindEvents(): void {
       return;
     }
     switch (b.id) {
-      case 'goPanel':
-        $('#panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      case 'meBtn':
+        if (ctx.rkOpen) closeSheet(false);
+        else openSheet(e.detail === 0);
+        break;
+      case 'openCombos':
+        openSheet(true, true);
+        break;
+      case 'rkX':
+        closeSheet(true);
+        break;
+      case 'mapBtn':
+        openMapPicker();
+        break;
+      case 'mpX':
+        closeMapPicker();
+        break;
+      case 'addBan':
+        openPicker('bans', 0);
         break;
       case 'more':
         ctx.showAll = !ctx.showAll;
         render();
+        refocus('#more');
         break;
       case 'undo':
         if (ctx.hist.length) {
@@ -293,11 +351,15 @@ export function bindEvents(): void {
         break;
     }
   });
-  $('#mapSel').addEventListener('change', e => {
-    const v = (e.target as HTMLSelectElement).value;
-    mutate(() => {
-      ctx.S.map = v;
-    });
+  // 추천 목록 바깥을 누르면 닫음. 운영법 패널과 열린 창(영웅·맵 선택)은 목록과 함께 보는 곳이라 빼고
+  document.addEventListener('click', e => {
+    if (!ctx.rkOpen) return;
+    const t = e.target as Element | null;
+    if (!t?.isConnected || t.closest('#rk, #meBtn, #openCombos, #panel, dialog, .toast')) return;
+    closeSheet(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && ctx.rkOpen && !document.querySelector('dialog[open]') && !$<HTMLDetailsElement>('#tsel').open) closeSheet(true);
   });
   $('#poolOnly').addEventListener('change', e => {
     const v = (e.target as HTMLInputElement).checked;
@@ -350,5 +412,14 @@ export function bindEvents(): void {
   });
   $('#pk').addEventListener('click', e => {
     if (e.target === $('#pk')) closePicker();
+  });
+  $('#mp').addEventListener('close', () => refocus('#mapBtn'));
+  $('#mp').addEventListener('click', e => {
+    if (e.target === $('#mp')) closeMapPicker();
+  });
+  let rt = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = window.setTimeout(measure, 120);
   });
 }
