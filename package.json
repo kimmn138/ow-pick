@@ -1,0 +1,27 @@
+{
+  "name": "ow-pick",
+  "private": true,
+  "version": "1.0.0",
+  "description": "오버워치 픽 추천기: 맵, 우리 팀, 상대 팀을 넣으면 고를 영웅을 점수 순으로 추천하고 운영법을 보여 줍니다.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "data:update": "node scripts/update-data.ts",
+    "validate:data": "node scripts/validate-data.ts public/data"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "node-html-parser": "^9.0.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  // Node에서 도는 코드: 데이터 파이프라인(scripts/), 테스트(tests/), 설정 파일
+  // scripts는 Node 24가 .ts를 그대로 실행하므로 타입만 지우면 되는 문법만 씁니다(erasableSyntaxOnly).
+  // 여기서 가져다 쓰는 src/core, src/types.ts는 DOM 없이도 타입 검사가 통과해야 합니다.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["scripts", "tests", "vite.config.ts", "vitest.config.ts"]
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# 데이터 파이프라인이 받은 원본 (owc 아카이브, ATHENA 응답)
+.cache/
+*.log
+.DS_Store
