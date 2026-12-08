@@ -76,19 +76,36 @@ describe('buildData: owc + OW ATHENA → 사이트 데이터', () => {
     ]);
   });
 
+  it('공수 구분은 추천이 같은지가 아니라 모드로 정함: 호위 · 혼합만 공수가 있음 (PLAN 19장)', () => {
+    const o = owc();
+    const [control, escort] = o.guide.mapModes;
+    control.maps[0].defense = [{ id: 'cassidy' }]; // 쟁탈인데 문서가 공수를 나눠 적음
+    escort.maps[0].defense = structuredClone(escort.maps[0].attack); // 호위인데 공격 · 수비 추천이 같음
+    const c = buildData(o, ath(), release);
+    expect(c.maps.map(m => [m.id, m.sym])).toEqual([
+      ['남극-반도', true],
+      ['66번-국도', false],
+    ]);
+    // 추천은 문서에 적힌 그대로
+    expect(c.maps[0].def).toEqual([['cassidy', null]]);
+  });
+
   it('meta: 출처와 개수', () => {
     expect(b.meta.owc).toEqual({ tag: 'guide-data-2026-12-06', date: '2026-12-06' });
     expect(b.meta.athena).toMatchObject({ region: 'Korea', seasonKey: 'S5_mid', tiers: ['All'], dataDate: '2026-12-07', collectedAt: '2026-12-08' });
     expect(b.meta.counts).toEqual({ heroes: 3, maps: 2, mu: 5, sy: 3, muTexts: 2, syTexts: 2 });
   });
 
-  it('알 수 없는 등급, slug가 없는 맵, 영문 이름이 없는 영웅은 오류', () => {
+  it('알 수 없는 등급, slug가 없는 맵, 공수를 모르는 모드, 영문 이름이 없는 영웅은 오류', () => {
     const bad1 = owc();
     bad1.overwatch.matchups.ana[0].rating = 'superGood';
     expect(() => buildData(bad1, ath(), release)).toThrow(/알 수 없는 등급/);
     const bad2 = owc();
     bad2.guide.mapModes[0].maps[0].id = '새-맵';
     expect(() => buildData(bad2, ath(), release)).toThrow(/MAP_SLUG/);
+    const bad3 = owc();
+    bad3.guide.mapModes[1].label = '새 모드';
+    expect(() => buildData(bad3, ath(), release)).toThrow(/MODE_SIDES/);
     const a = ath();
     delete a.names.ana;
     expect(() => buildData(owc(), a, release)).toThrow(/영문 이름/);

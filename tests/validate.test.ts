@@ -181,6 +181,16 @@ describe('validateData', () => {
     expect(errors(built(), prev).some(e => e.startsWith('개수: muTexts가 10 → 6'))).toBe(true);
   });
 
+  it('공수 구분은 모드와 맞아야 함 (호위 · 혼합만 공수가 있음), 모르는 모드는 오류', () => {
+    const b = built();
+    b.maps[0].sym = false;
+    b.maps[1].sym = true;
+    expect(errors(b)).toEqual(['맵 남극-반도: 쟁탈 맵인데 공수 구분 있음으로 되어 있음', '맵 66번-국도: 호위 맵인데 공수 구분 없음으로 되어 있음']);
+    const c = built();
+    c.maps[0].mode = '새 모드';
+    expect(errors(c)).toEqual(["맵 남극-반도: 공수가 있는지 모르는 모드 '새 모드'. scripts/config.ts의 MODE_SIDES에 추가하세요"]);
+  });
+
   it('영웅 id는 파일 이름에 쓰므로 영문 소문자 · 숫자 · 하이픈만', () => {
     const b = built();
     b.heroes[0].id = '../h0';

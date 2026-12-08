@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { RANK_TIERS } from '../src/core/stats.ts';
 import type { HeroId, RankTier, TextEntry } from '../src/types.ts';
 import { imageHash, readBuilt } from './build-data.ts';
-import { CONFIG, PUBLIC_DATA } from './config.ts';
+import { CONFIG, MODE_SIDES, PUBLIC_DATA } from './config.ts';
 import { fit3, fitMinimax } from './lib/fit.ts';
 import { type ImageLimits, imageProblem } from './lib/webp.ts';
 import type { BuiltData } from './types.ts';
@@ -91,8 +91,12 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
   if (cur.maps.length !== cfg.expectedMaps) err('맵', `${cur.maps.length}개 (기대 ${cfg.expectedMaps}개). 새 맵이면 scripts/config.ts를 고치세요`);
   for (const d of dupes(cur.maps.map(m => m.id))) err('맵', `id 중복: ${d}`);
   for (const d of dupes(cur.maps.map(m => m.slug))) err('맵', `slug 중복: ${d}`);
-  for (const m of cur.maps)
+  for (const m of cur.maps) {
     for (const [id] of [...m.atk, ...m.def]) if (!idSet.has(id)) err(`맵 ${m.id}`, `추천 픽에 없는 영웅 ${id}`);
+    // 공수는 모드로 정함 (호위 · 혼합만 공수가 있음)
+    if (!Object.hasOwn(MODE_SIDES, m.mode)) err(`맵 ${m.id}`, `공수가 있는지 모르는 모드 '${m.mode}'. scripts/config.ts의 MODE_SIDES에 추가하세요`);
+    else if (m.sym === MODE_SIDES[m.mode]) err(`맵 ${m.id}`, `${m.mode} 맵인데 공수 구분 ${m.sym ? '없음' : '있음'}으로 되어 있음`);
+  }
 
   // 3. 통계 (티어마다)
   if (cur.meta.athena.region !== cfg.region) err('통계 기준', `지역이 ${cur.meta.athena.region} (기대 ${cfg.region})`);

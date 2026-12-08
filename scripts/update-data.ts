@@ -5,7 +5,7 @@
 // 검증에서 오류가 하나라도 나오면 public/data를 건드리지 않고 exit 1로 끝냅니다.
 import { fetchAthena } from './athena.ts';
 import { buildData, keepPrevImages, readBuilt, writeBuilt } from './build-data.ts';
-import { CACHE_DIR, MAP_SLUG, PUBLIC_DATA } from './config.ts';
+import { CACHE_DIR, MAP_SLUG, PUBLIC_DATA, modeHasSides } from './config.ts';
 import { fetchOwc } from './fetch-owc.ts';
 import type { AthenaSnapshot, BuiltData, OwcData } from './types.ts';
 import { report, validateData } from './validate-data.ts';
@@ -17,15 +17,16 @@ function arg(name: string): string | undefined {
   return hit?.slice(name.length + 1);
 }
 
-/** owc 맵 → ATHENA slug. 모르는 맵이 있으면 ATHENA를 받기 전에 멈춤 */
+/** owc 맵 → ATHENA slug. 모르는 맵이나 공수를 모르는 모드가 있으면 ATHENA를 받기 전에 멈춤 */
 function mapSlugsOf(owc: OwcData): string[] {
-  return owc.guide.mapModes.flatMap(mode =>
-    mode.maps.map(mp => {
+  return owc.guide.mapModes.flatMap(mode => {
+    modeHasSides(mode.label);
+    return mode.maps.map(mp => {
       const slug = MAP_SLUG[mp.id];
       if (!slug) throw new Error(`맵 ${mp.id}(${mp.name})의 OW ATHENA slug가 없음: scripts/config.ts의 MAP_SLUG에 추가하세요`);
       return slug;
-    }),
-  );
+    });
+  });
 }
 
 /** --athena=keep: 커밋된 데이터에서 통계와 영문 이름을 되살림 */

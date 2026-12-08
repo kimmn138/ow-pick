@@ -99,3 +99,19 @@ export const MAP_SLUG: Record<MapId, string> = {
   '수라바사': 'suravasa',
   '아틀리스': 'aatlis',
 };
+
+/** owc 모드 이름(mapModes의 label) → 공격 · 수비가 있는지. 호위 · 혼합만 한 팀이 밀고 다른 팀이 막음.
+ *  쟁탈 · 밀기 · 플래시포인트는 두 팀이 같은 목표를 두고 싸워서 공수가 없음 */
+export const MODE_SIDES: Record<string, boolean> = {
+  '쟁탈': false,
+  '호위': true,
+  '혼합': true,
+  '밀기': false,
+  '플래시포인트': false,
+};
+
+/** 그 모드 맵에 공수가 있는지. 모르는 모드면 오류 (새 모드가 나오면 MODE_SIDES에 추가) */
+export function modeHasSides(label: string): boolean {
+  if (!Object.hasOwn(MODE_SIDES, label)) throw new Error(`모드 '${label}'에 공격 · 수비가 있는지 모름: scripts/config.ts의 MODE_SIDES에 추가하세요`);
+  return MODE_SIDES[label];
+}

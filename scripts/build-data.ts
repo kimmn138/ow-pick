@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { RANK_TIERS, tierFile } from '../src/core/stats.ts';
 import type { DataMeta, HeroBase, HeroId, HeroText, MapBase, Rec, TextEntry, TierStats } from '../src/types.ts';
-import { MAP_SLUG } from './config.ts';
+import { MAP_SLUG, modeHasSides } from './config.ts';
 import { exists, readBytes, readJsonFile, removeStale, toLines, writeBytes, writeText } from './lib/io.ts';
 import type { AthenaSnapshot, BuiltData, BuiltImages, OwcData, OwcRating, OwcRelease } from './types.ts';
 
@@ -67,18 +67,20 @@ export function buildData(owc: OwcData, ath: AthenaSnapshot, release: Pick<OwcRe
     };
   });
 
-  const maps: MapBase[] = owc.guide.mapModes.flatMap(mode =>
-    mode.maps.map(mp => {
+  const maps: MapBase[] = owc.guide.mapModes.flatMap(mode => {
+    // 공수는 모드로 정함. 나무위키 문서는 공수가 없는 모드(예: 밀기)에도 공격 · 수비를 나눠 적기도 하고,
+    // 공수가 있는 모드(예: 호위)에도 같은 영웅을 적기도 해서 추천이 같은지로는 알 수 없음
+    const sym = !modeHasSides(mode.label);
+    return mode.maps.map(mp => {
       const slug = MAP_SLUG[mp.id];
       if (!slug) throw new Error(`맵 ${mp.id}(${mp.name})의 OW ATHENA slug가 없음: scripts/config.ts의 MAP_SLUG에 추가하세요`);
       const atk: Rec[] = mp.attack.map(r => [r.id, r.note ?? null]);
       const def: Rec[] = mp.defense.map(r => [r.id, r.note ?? null]);
-      const sym = atk.length === def.length && atk.every((a, i) => a[0] === def[i][0]);
       const pic = owc.images?.maps[mp.id];
       if (pic) images.maps[slug] = pic;
       return { id: mp.id, name: mp.name, mode: mode.label, slug, page: mp.page, sym, atk, def, ...(pic ? { img: imageHash(pic) } : {}) };
-    }),
-  );
+    });
+  });
 
   const texts: Record<HeroId, HeroText> = {};
   for (const id of order) texts[id] = { id, mu: textsOf(owc.overwatch.matchups[id], idx), sy: textsOf(owc.guide.heroSynergies[id], idx) };

@@ -48,9 +48,11 @@ export interface MapBase {
   /** OW ATHENA 맵 slug. 예: 'antarctic-peninsula' */
   slug: string;
   page: string;
-  /** 공격·수비 추천이 같으면 true (공수 구분 없는 맵) */
+  /** 공수 구분 없는 맵이면 true. 모드로 정함: 호위 · 혼합만 공수가 있음 (scripts/config.ts의 MODE_SIDES) */
   sym: boolean;
+  /** 나무위키 공격 추천 픽. atk · def는 문서에 적힌 그대로이고, 공수 구분 없는 맵에서는 둘을 합쳐 씀 (sideRecs) */
   atk: Rec[];
+  /** 나무위키 수비 추천 픽 */
   def: Rec[];
   /** 맵 이미지(data/img/maps/<slug>.webp, 블리자드 이미지)의 내용 해시 8자리. 없으면 직접 그린 그림 */
   img?: string;
