@@ -15,6 +15,7 @@ import { renderList } from './ui/list.ts';
 import { closeMapPicker, openMapPicker } from './ui/mappick.ts';
 import { renderPanel, toggleBody } from './ui/panel.ts';
 import { closePicker, openPicker, pickerList } from './ui/picker.ts';
+import { type QuickActions, openQuick, renderQuick } from './ui/quick.ts';
 import { renderStamp } from './ui/stamp.ts';
 import { closeTierBox, renderTierBox } from './ui/tier.ts';
 import { renderWeights } from './ui/weights.ts';
@@ -83,6 +84,7 @@ export function render(): void {
   renderPanel(f);
   renderTierBox();
   $<HTMLButtonElement>('#undo').disabled = !ctx.hist.length;
+  renderQuick();
 }
 
 /** 운영법 패널 높이: 처음 화면에서 패널 아래 끝이 창 안에 들어오게 패널 위치를 잼 (styles.css의 --ptop) */
@@ -100,6 +102,41 @@ export function mutate(fn: () => void, keepExample = false): void {
   save();
   render();
 }
+
+/** 되돌리기. 되돌릴 것이 없으면 false */
+export function undo(): boolean {
+  if (!ctx.hist.length) return false;
+  ctx.S = norm(JSON.parse(ctx.hist.pop()!), ctx.d);
+  ctx.bench = [];
+  save();
+  render();
+  renderWeights();
+  void syncStats();
+  return true;
+}
+
+/** 내 역할을 바꾸고 알림 문구를 돌려줌 (뺀 영웅 · 다시 넣은 영웅이 없으면 빈 문자열) */
+export function setRole(v: Role): string {
+  if (v === ctx.S.role) return '';
+  let r: RoleChange = { out: [], back: [], bench: ctx.bench };
+  mutate(() => {
+    r = changeRole(ctx.S, ctx.d, v, ctx.bench);
+    ctx.S.sel = null;
+    ctx.showAll = false;
+  });
+  ctx.bench = r.bench;
+  return roleNote(r, v);
+}
+
+/** 순위의 영웅을 내 픽으로 봄 (되돌리기 기록 없이) */
+function select(id: HeroId): void {
+  ctx.S.sel = id;
+  save();
+  render();
+}
+
+/** 작은 창(ui/quick.ts)이 이 탭에 맡기는 일 */
+const QUICK: QuickActions = { mutate: fn => mutate(fn), undo, setRole, select };
 
 /** 다시 그리면 버튼이 새로 만들어지므로 키보드 포커스를 같은 버튼으로 */
 const refocus = (sel: string) => document.querySelector<HTMLElement>(sel)?.focus();
@@ -237,23 +274,12 @@ export function bindEvents(): void {
       return;
     }
     if (ds.role) {
-      const v = ds.role as Role;
-      if (v === ctx.S.role) return;
-      let r: RoleChange = { out: [], back: [], bench: ctx.bench };
-      mutate(() => {
-        r = changeRole(ctx.S, ctx.d, v, ctx.bench);
-        ctx.S.sel = null;
-        ctx.showAll = false;
-      });
-      ctx.bench = r.bench;
-      const note = roleNote(r, v);
+      const note = setRole(ds.role as Role);
       if (note) toast(note, 4500);
       return;
     }
     if (ds.pick) {
-      ctx.S.sel = ds.pick;
-      save();
-      render();
+      select(ds.pick);
       // 넓은 화면은 목록을 연 채로 옆 운영법 패널과 비교, 좁은 화면은 닫고 내 카드로
       if (wide()) refocus(`[data-pick="${ds.pick}"]`);
       else closeSheet(true);
@@ -302,14 +328,12 @@ export function bindEvents(): void {
         refocus('#more');
         break;
       case 'undo':
-        if (ctx.hist.length) {
-          ctx.S = norm(JSON.parse(ctx.hist.pop()!), ctx.d);
-          ctx.bench = [];
-          save();
-          render();
-          renderWeights();
-          void syncStats();
-        }
+        undo();
+        break;
+      case 'quick':
+        void openQuick(QUICK).then(r => {
+          if (r === 'blocked') toast('팝업이 막혀 있어요. 주소창에서 이 사이트의 팝업을 허용해 주세요', 4500);
+        });
         break;
       case 'ex':
         mutate(() => {

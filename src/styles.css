@@ -49,6 +49,8 @@ img.mart{object-fit:cover}
 .stamp{color:var(--mute);font-size:14px;margin:6px 0 0}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:600px){.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px}.acts .btn{padding:0 4px;font-size:14px}}
+/* 작은 창은 게임과 같은 PC 화면에 띄우는 것이라 휴대폰에서는 숨김 */
+@media(max-width:600px){#quick{display:none}}
 
 /* 경기 설정 줄: 맵 · 공수 · 티어 · 밴 */
 .setup{padding-block:10px;background:var(--card);border-block:1px solid var(--line)}
@@ -322,3 +324,65 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
   .bart .mart.mpic{height:190px;opacity:.4;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
   .bart .mname{display:none}
 }
+
+/* 작은 창 (ui/quick.ts, PLAN 20장): 400×700 안팎의 창 하나에 한 열로. 위에서부터 맵 · 공수, 내 역할, 넣을 곳, 입력칸,
+   알림, 상대 · 우리 · 밴, 추천 5명 */
+.qw{display:flex;flex-direction:column;gap:6px;min-height:100vh;padding:8px 10px 10px;font-size:14px;line-height:1.4}
+.qw .seg button{min-height:32px;padding:0 10px;font-size:14px;gap:4px}
+.qw .seg button .ri{width:15px;height:15px}
+.qhd,.qrow{display:flex;align-items:center;gap:10px}
+.qmap{flex:1;display:flex;flex-direction:column}
+.qmap b{font-size:21px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qmap small{color:var(--mute);font-size:12px}
+.qside{flex:none;width:156px}
+.qrole{flex:1}
+.qtier{flex:none;color:var(--mute);font-size:12px;font-weight:600}
+.qtg{display:flex;gap:6px}
+.qtg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:30px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:700}
+.qw kbd{font:700 11px/1 ui-monospace,Consolas,monospace;padding:2px 5px;border-radius:4px;border:1px solid var(--line);color:var(--mute)}
+.qtg .en[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.qtg .al[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.qtg .bn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.qtg [aria-pressed=true] kbd{color:inherit;border-color:currentColor}
+.qin{position:relative}
+#qQ{width:100%;min-height:42px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);font-size:17px}
+#qQ:focus{outline:none;border-color:var(--org)}
+.qc{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);padding:4px;border-radius:12px;border:1px solid var(--line);background:var(--bg);box-shadow:0 10px 28px rgba(5,10,30,.22)}
+.qo{display:flex;align-items:center;gap:8px;min-height:38px;padding:5px 8px;border-radius:8px;cursor:pointer}
+.qo[aria-selected=true]{background:var(--org2)}
+.qo b{white-space:nowrap}
+.qo .ri{width:20px;height:20px}
+.qo .qa{margin-left:auto;color:var(--mute);font-size:12px;text-align:right}
+.qo.off{opacity:.55}
+.qk{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 4px;border-radius:7px;background:var(--card);color:var(--mute);font-size:11px;font-weight:700}
+.qch{margin:4px 6px 6px;color:var(--mute);font-size:13px}
+.qmsg{margin:0;min-height:19px;color:var(--ot);font-size:13px;font-weight:600}
+.qteams{display:grid;gap:6px}
+.qt{display:flex;align-items:center;gap:6px}
+.ql{flex:none;width:28px;color:var(--mute);font-size:12px;font-weight:800}
+.qt.en .ql{color:var(--rt)}.qt.al .ql{color:var(--bt)}
+.qs{flex:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.qsl{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px 4px;border-radius:8px;background:var(--card);font-size:11px;line-height:1.2}
+.qt.en .qsl{box-shadow:inset 0 -2px 0 var(--red)}.qt.al .qsl{box-shadow:inset 0 -2px 0 var(--blue)}
+.qsl .n{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qt .qsl.e{background:transparent;border:1px dashed var(--line);box-shadow:none;color:var(--mute);cursor:pointer}
+.qsl.e .ri{width:24px;height:24px;padding:3px;opacity:.6}
+.qt .qsl.me{background:var(--org2);box-shadow:inset 0 0 0 1px var(--org);color:var(--ot);font-weight:700}
+.qx{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;width:18px;height:18px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:12px;line-height:1}
+.qx:hover{border-color:var(--ink);color:var(--ink)}
+.qs.qb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:28px}
+.qbn{position:relative;display:inline-flex}
+.qrec h2{margin:0 0 4px;font-size:17px}
+.qrec ol{display:grid;gap:3px;margin:0;padding:0;list-style:none}
+.qr{width:100%;display:grid;grid-template-columns:16px 24px minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 8px;border-radius:10px;border:1px solid transparent;background:var(--card);text-align:left}
+.qr:hover{border-color:var(--line)}
+.qr.on{border-color:var(--org)}
+.qr .no{color:var(--mute);font:400 15px/1 "Black Han Sans",sans-serif;text-align:center}
+.qr .who{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.qr .who b{font-size:14px}
+.qr .why{display:flex;flex-wrap:wrap;gap:3px}
+.qr .why .chip{padding:1px 6px;font-size:11px}
+.qr .sc{color:var(--org);font:400 22px/1 "Black Han Sans",sans-serif}
+.qft{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.qft .btn{min-height:34px;padding:0 12px;font-size:13px}
+.qft .fine{width:100%;margin:0;font-size:11px}
