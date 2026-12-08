@@ -1,0 +1,205 @@
+// 데이터 검증. 오류가 하나라도 있으면 갱신은 기존 데이터를 그대로 둡니다.
+// 직접 실행: node scripts/validate-data.ts [public/data]  → 결과를 출력하고, 오류가 있으면 exit 1
+import { appendFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RANK_TIERS } from '../src/core/stats.ts';
+import type { HeroId, RankTier, TextEntry } from '../src/types.ts';
+import { readBuilt } from './build-data.ts';
+import { CONFIG, PUBLIC_DATA } from './config.ts';
+import { fit3 } from './lib/fit.ts';
+import type { BuiltData } from './types.ts';
+
+export interface Issue {
+  level: 'error' | 'warn' | 'info';
+  where: string;
+  msg: string;
+}
+
+export interface ValidateConfig {
+  expectedHeroes: number;
+  expectedMaps: number;
+  maxResidual: number;
+  metaCoef: number;
+  metaCoefTolerance: number;
+  dropTolerance: number;
+  tiers: readonly RankTier[];
+  region: string;
+  mode: string;
+}
+
+export const DEFAULT_VALIDATE: ValidateConfig = {
+  expectedHeroes: CONFIG.expectedHeroes,
+  expectedMaps: CONFIG.expectedMaps,
+  maxResidual: CONFIG.maxResidual,
+  metaCoef: CONFIG.metaCoef,
+  metaCoefTolerance: CONFIG.metaCoefTolerance,
+  dropTolerance: CONFIG.dropTolerance,
+  tiers: RANK_TIERS,
+  region: CONFIG.athena.region,
+  mode: CONFIG.athena.mode,
+};
+
+const GRADES = new Set(['OPS', 'S', 'A', 'B', 'C', 'D']);
+const ROLES = new Set(['tank', 'damage', 'support']);
+const inRange = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
+const dupes = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
+
+/** 본문의 각주 표시 {{fn:N}}가 0부터 빠짐없이 이어지고, 각주 수와 같은지 */
+export function footnoteProblem(e: TextEntry): string | null {
+  const marks = [...e.b.matchAll(/\{\{fn:(\d+)\}\}/g)].map(m => Number(m[1]));
+  const uniq = [...new Set(marks)].sort((a, b) => a - b);
+  const notes = e.n?.length ?? 0;
+  if (uniq.some((v, i) => v !== i)) return `각주 번호가 0부터 이어지지 않음 (${uniq.join(',')})`;
+  if (uniq.length !== notes) return `각주 표시 ${uniq.length}개, 각주 ${notes}개`;
+  return null;
+}
+
+export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: ValidateConfig = DEFAULT_VALIDATE): Issue[] {
+  const issues: Issue[] = [];
+  const err = (where: string, msg: string) => issues.push({ level: 'error', where, msg });
+  const warn = (where: string, msg: string) => issues.push({ level: 'warn', where, msg });
+  const info = (where: string, msg: string) => issues.push({ level: 'info', where, msg });
+
+  // 1. 영웅
+  const ids = cur.heroes.map(h => h.id);
+  const idSet = new Set<HeroId>(ids);
+  if (ids.length !== cfg.expectedHeroes) err('영웅', `${ids.length}명 (기대 ${cfg.expectedHeroes}명). 새 영웅이면 scripts/config.ts의 기대값을 고치세요`);
+  for (const d of dupes(ids)) err('영웅', `id 중복: ${d}`);
+  cur.heroes.forEach((h, i) => {
+    const w = `영웅 ${h.id}`;
+    if (!h.name || !h.en || !h.sub || !h.page) err(w, '이름·영문 이름·세부 역할·문서 주소 중 빈 값이 있음');
+    if (!ROLES.has(h.role)) err(w, `알 수 없는 역할 ${h.role}`);
+    for (const key of ['mu', 'sy'] as const) {
+      if (h[key].length !== ids.length || !/^[0-4.]*$/.test(h[key])) err(w, `${key} 등급 문자열이 이상함 (길이 ${h[key].length}, 기대 ${ids.length})`);
+      else if (h[key][i] !== '.') err(w, `${key}: 자기 자신을 평가함`);
+    }
+  });
+
+  // 2. 맵
+  if (cur.maps.length !== cfg.expectedMaps) err('맵', `${cur.maps.length}개 (기대 ${cfg.expectedMaps}개). 새 맵이면 scripts/config.ts를 고치세요`);
+  for (const d of dupes(cur.maps.map(m => m.id))) err('맵', `id 중복: ${d}`);
+  for (const d of dupes(cur.maps.map(m => m.slug))) err('맵', `slug 중복: ${d}`);
+  for (const m of cur.maps)
+    for (const [id] of [...m.atk, ...m.def]) if (!idSet.has(id)) err(`맵 ${m.id}`, `추천 픽에 없는 영웅 ${id}`);
+
+  // 3. 통계 (티어마다)
+  if (cur.meta.athena.region !== cfg.region) err('통계 기준', `지역이 ${cur.meta.athena.region} (기대 ${cfg.region})`);
+  if (cur.meta.athena.mode !== cfg.mode) err('통계 기준', `모드가 ${cur.meta.athena.mode} (기대 ${cfg.mode})`);
+  if (!cur.meta.athena.seasonKey || !cur.meta.athena.season) err('통계 기준', '시즌이 비어 있음');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cur.meta.athena.collectedAt)) err('통계 기준', `수집일 형식이 이상함: ${cur.meta.athena.collectedAt}`);
+  let worst = { res: 0, where: '' };
+  let aMin = Infinity;
+  let aMax = -Infinity;
+  for (const t of cfg.tiers) {
+    const st = cur.stats[t];
+    if (!st) {
+      err(`통계 ${t}`, '티어 통계가 없음');
+      continue;
+    }
+    if (!cur.meta.athena.tiers.includes(t)) err(`통계 ${t}`, 'meta.json의 티어 목록에 없음');
+    if (st.tier !== t) err(`통계 ${t}`, `파일 안의 티어가 ${st.tier}`);
+    for (const id of ids) {
+      const r = st.overall[id];
+      if (!r) err(`통계 ${t} · 시즌`, `${id} 없음`);
+      else if (!GRADES.has(r[0]) || !r.slice(1).every(inRange)) err(`통계 ${t} · 시즌`, `${id} 값이 이상함 ${JSON.stringify(r)}`);
+    }
+    for (const id of Object.keys(st.overall)) if (!idSet.has(id)) err(`통계 ${t} · 시즌`, `영웅 목록에 없는 ${id}`);
+    for (const m of cur.maps) {
+      const where = `통계 ${t} · ${m.slug}`;
+      const rows = st.maps[m.slug];
+      if (!rows) {
+        err(where, '맵 통계가 없음');
+        continue;
+      }
+      const ok = ids.filter(id => {
+        const r = rows[id];
+        if (!r) err(where, `${id} 없음`);
+        else if (!GRADES.has(r[0]) || !r.slice(1).every(inRange)) err(where, `${id} 값이 이상함 ${JSON.stringify(r)}`);
+        else return true;
+        return false;
+      });
+      for (const id of Object.keys(rows)) if (!idSet.has(id)) err(where, `영웅 목록에 없는 ${id}`);
+      if (ok.length < 3) continue;
+      const f = fit3(
+        ok.map(id => rows[id][2]),
+        ok.map(id => rows[id][3]),
+        ok.map(id => rows[id][1]),
+      );
+      const wi = f.res.indexOf(f.maxRes);
+      if (!Number.isFinite(f.a) || Math.abs(f.a - cfg.metaCoef) > cfg.metaCoefTolerance)
+        err(where, `검증식 Total ≈ a·Meta + b·Fit + c 의 a가 ${f.a.toFixed(4)} (기대 ${cfg.metaCoef}±${cfg.metaCoefTolerance})`);
+      if (!(f.maxRes <= cfg.maxResidual)) err(where, `검증식 잔차 ${f.maxRes.toFixed(3)} > ${cfg.maxResidual} (가장 큰 영웅 ${ok[wi]})`);
+      if (f.maxRes > worst.res) worst = { res: f.maxRes, where: `${t} · ${m.slug} · ${ok[wi]}` };
+      aMin = Math.min(aMin, f.a);
+      aMax = Math.max(aMax, f.a);
+    }
+  }
+  for (const t of cur.meta.athena.tiers) if (!cfg.tiers.includes(t)) warn('통계 기준', `알 수 없는 티어 ${t}`);
+  if (aMin <= aMax) info('검증식', `a = ${aMin.toFixed(4)} ~ ${aMax.toFixed(4)}, 최대 잔차 ${worst.res.toFixed(3)} (${worst.where})`);
+
+  // 4. 본문
+  let muTexts = 0;
+  let syTexts = 0;
+  for (const id of ids) {
+    const t = cur.texts[id];
+    if (!t) {
+      err(`본문 ${id}`, '파일이 없음');
+      continue;
+    }
+    for (const key of ['mu', 'sy'] as const)
+      for (const [target, e] of Object.entries(t[key])) {
+        if (!idSet.has(target)) err(`본문 ${id} → ${target}`, '영웅 목록에 없는 대상');
+        if (!e.b) err(`본문 ${id} → ${target}`, '본문이 비어 있음');
+        const p = footnoteProblem(e);
+        if (p) err(`본문 ${id} → ${target} (${key})`, p);
+        if (key === 'mu') muTexts++;
+        else syTexts++;
+      }
+  }
+
+  // 5. 개수: meta.json과 실제가 같은지, 이전보다 크게 줄지 않았는지
+  const rated = (key: 'mu' | 'sy') => cur.heroes.reduce((a, h) => a + [...h[key]].filter(c => c !== '.').length, 0);
+  const actual = { heroes: ids.length, maps: cur.maps.length, mu: rated('mu'), sy: rated('sy'), muTexts, syTexts };
+  for (const [k, v] of Object.entries(actual)) {
+    const m = cur.meta.counts[k as keyof typeof actual];
+    if (m !== v) err('meta.json', `counts.${k}가 ${m}인데 실제는 ${v}`);
+  }
+  if (prev) {
+    for (const k of ['mu', 'sy', 'muTexts', 'syTexts'] as const) {
+      const before = prev.meta.counts[k];
+      if (before && actual[k] < before * (1 - cfg.dropTolerance)) err('개수', `${k}가 ${before} → ${actual[k]}로 ${Math.round(cfg.dropTolerance * 100)}% 넘게 줄어듦 (일부만 수집됐을 수 있음)`);
+    }
+  }
+  info('개수', `영웅 ${actual.heroes}, 맵 ${actual.maps}, 상성 평가 ${actual.mu}, 궁합 평가 ${actual.sy}, 상대법 본문 ${muTexts}, 궁합 본문 ${syTexts}`);
+  return issues;
+}
+
+/** 콘솔에 쓰고, GitHub Actions에서는 실행 요약(GITHUB_STEP_SUMMARY)에도 붙임 */
+export function report(issues: Issue[], title: string): void {
+  const label = { error: '오류', warn: '주의', info: '정보' } as const;
+  for (const i of issues) {
+    const line = `[${label[i.level]}] ${i.where}: ${i.msg}`;
+    if (i.level === 'error') console.error(line);
+    else console.log(line);
+  }
+  const errors = issues.filter(i => i.level === 'error').length;
+  console.log(errors ? `${title}: 오류 ${errors}건` : `${title}: 통과`);
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (file) {
+    const rows = issues.map(i => `| ${label[i.level]} | ${i.where} | ${i.msg.replace(/\|/g, '\\|')} |`);
+    appendFileSync(file, [`### ${title}: ${errors ? `오류 ${errors}건` : '통과'}`, '', '| 구분 | 위치 | 내용 |', '|---|---|---|', ...rows, ''].join('\n') + '\n');
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const dir = path.resolve(process.argv[2] ?? PUBLIC_DATA);
+  const cur = readBuilt(dir);
+  if (!cur) {
+    console.error(`${dir}/meta.json이 없음`);
+    process.exit(1);
+  }
+  const issues = validateData(cur, null);
+  report(issues, `데이터 검증 (${path.relative(process.cwd(), dir) || '.'})`);
+  if (issues.some(i => i.level === 'error')) process.exitCode = 1;
+}
