@@ -1,0 +1,49 @@
+# GitHub Pages 배포. main에 push하면 실행되고, 데이터 갱신 워크플로가 커밋한 뒤에도 불립니다.
+# 저장소 설정: Settings → Pages → Source를 "GitHub Actions"로.
+name: 배포
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call: # 데이터 갱신 워크플로가 커밋한 뒤 호출
+    inputs:
+      ref:
+        description: 배포할 커밋 SHA
+        type: string
+        required: false
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }} # 호출될 때는 방금 커밋한 SHA
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run validate:data # 커밋된 public/data를 한 번 더 검증
+      - run: npm run build # dist/ (base: /ow-pick/)
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
