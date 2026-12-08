@@ -184,6 +184,7 @@ dialog.pk::backdrop{background:rgba(8,12,20,.55)}
 /* 상대법·궁합 본문 펼침 */
 button.rd{border:0;background:none;cursor:pointer}
 .rd[aria-expanded=true]{background:var(--blue2)}
+@media(max-width:600px){.rd[aria-expanded=true]{background:none}}
 .rdb{grid-column:1/-1;border-top:1px solid var(--line);margin-top:2px;padding:10px 4px 2px;font-size:15px;line-height:1.7}
 .rdb h4{margin:14px 0 4px;font-size:15px}
 .rdb h4:first-child{margin-top:0}
