@@ -5,9 +5,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RANK_TIERS } from '../src/core/stats.ts';
 import type { HeroId, RankTier, TextEntry } from '../src/types.ts';
-import { readBuilt } from './build-data.ts';
+import { imageHash, readBuilt } from './build-data.ts';
 import { CONFIG, PUBLIC_DATA } from './config.ts';
 import { fit3, fitMinimax } from './lib/fit.ts';
+import { type ImageLimits, imageProblem } from './lib/webp.ts';
 import type { BuiltData } from './types.ts';
 
 export interface Issue {
@@ -27,6 +28,7 @@ export interface ValidateConfig {
   tiers: readonly RankTier[];
   region: string;
   mode: string;
+  image: ImageLimits;
 }
 
 export const DEFAULT_VALIDATE: ValidateConfig = {
@@ -40,12 +42,15 @@ export const DEFAULT_VALIDATE: ValidateConfig = {
   tiers: RANK_TIERS,
   region: CONFIG.athena.region,
   mode: CONFIG.athena.mode,
+  image: CONFIG.image,
 };
 
 const GRADES = new Set(['OPS', 'S', 'A', 'B', 'C', 'D']);
 const ROLES = new Set(['tank', 'damage', 'support']);
 const inRange = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
 const dupes = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
+/** 영웅 id는 파일 이름(text/<id>.json, img/heroes/<id>.webp)에 쓰므로 영문 소문자 · 숫자 · 하이픈만 */
+const SAFE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** 본문의 각주 표시 {{fn:N}}가 0부터 빠짐없이 이어지고, 각주 수와 같은지 */
 export function footnoteProblem(e: TextEntry): string | null {
@@ -71,6 +76,7 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
   for (const d of dupes(ids)) err('영웅', `id 중복: ${d}`);
   cur.heroes.forEach((h, i) => {
     const w = `영웅 ${h.id}`;
+    if (!SAFE_ID.test(h.id)) err(w, 'id에 영문 소문자 · 숫자 · 하이픈 말고 다른 글자가 있음 (파일 이름에 씀)');
     if (!h.name || !h.en || !h.sub || !h.page) err(w, '이름·영문 이름·세부 역할·문서 주소 중 빈 값이 있음');
     if (!ROLES.has(h.role)) err(w, `알 수 없는 역할 ${h.role}`);
     for (const key of ['mu', 'sy'] as const) {
@@ -186,6 +192,27 @@ export function validateData(cur: BuiltData, prev: BuiltData | null, cfg: Valida
     }
   }
   info('개수', `영웅 ${actual.heroes}, 맵 ${actual.maps}, 상성 평가 ${actual.mu}, 궁합 평가 ${actual.sy}, 상대법 본문 ${muTexts}, 궁합 본문 ${syTexts}`);
+
+  // 6. 이미지 (블리자드 이미지: 영웅 초상화 · 맵 이미지). img 값이 없는 영웅·맵은 사이트가 직접 그린 그림을 씀
+  const noImg: string[] = [];
+  const checkImg = (where: string, img: string | undefined, b: Buffer | undefined) => {
+    if (!img) {
+      if (b) err(where, 'img 값이 없는데 이미지가 있음');
+      else noImg.push(where);
+      return;
+    }
+    const p = b ? imageProblem(b, cfg.image) : `img 값(${img})은 있는데 이미지 파일이 없음`;
+    if (p) err(where, p);
+    else if (imageHash(b!) !== img) err(where, `img 값 ${img}이 이미지 해시 ${imageHash(b!)}와 다름`);
+  };
+  for (const h of cur.heroes) checkImg(`영웅 ${h.id}`, h.img, cur.images.heroes[h.id]);
+  for (const m of cur.maps) checkImg(`맵 ${m.id}`, m.img, cur.images.maps[m.slug]);
+  for (const k of Object.keys(cur.images.heroes)) if (!idSet.has(k)) err('이미지', `영웅 목록에 없는 ${k}의 초상화`);
+  const slugs = new Set(cur.maps.map(m => m.slug));
+  for (const k of Object.keys(cur.images.maps)) if (!slugs.has(k)) err('이미지', `맵 목록에 없는 ${k}의 이미지`);
+  if (noImg.length) warn('이미지', `없어서 직접 그린 그림으로 보임: ${noImg.join(', ')}`);
+  const withImg = (xs: { img?: string }[]) => xs.filter(x => x.img).length;
+  info('이미지', `영웅 초상화 ${withImg(cur.heroes)}/${cur.heroes.length}, 맵 이미지 ${withImg(cur.maps)}/${cur.maps.length}`);
   return issues;
 }
 

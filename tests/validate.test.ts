@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { imageHash } from '../scripts/build-data.ts';
 import { fit3, fitMinimax } from '../scripts/lib/fit.ts';
 import type { BuiltData } from '../scripts/types.ts';
 import { DEFAULT_VALIDATE, footnoteProblem, validateData } from '../scripts/validate-data.ts';
 import { RANK_TIERS } from '../src/core/stats.ts';
 import type { HeroBase, HeroText, MapBase, MapStat, Role, TierStats } from '../src/types.ts';
+import { fakeWebp } from './helpers.ts';
 
 const IDS = ['h0', 'h1', 'h2', 'h3', 'h4', 'h5'];
 const META = [44, 52, 47, 58, 50, 41];
@@ -11,16 +13,19 @@ const FIT = [20, 85, 50, 10, 95, 60];
 const cfg = { ...DEFAULT_VALIDATE, expectedHeroes: IDS.length, expectedMaps: 2 };
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
-/** 영웅 6명 · 맵 2개 · 티어 9개. 통계는 검증식 Total = 0.8·Meta + 0.05·Fit + 6 을 소수 첫째 자리 반올림으로 만족 */
+/** 영웅 6명 · 맵 2개 · 티어 9개. 통계는 검증식 Total = 0.8·Meta + 0.05·Fit + 6 을 소수 첫째 자리 반올림으로 만족.
+ *  이미지는 모두 있음 (머리만 맞춘 가짜 WebP) */
 function built(): BuiltData {
   const roles: Role[] = ['tank', 'damage', 'support'];
+  const heroPics = Object.fromEntries(IDS.map((id, i) => [id, fakeWebp(256, 256, i)]));
+  const mapPics = { 'antarctic-peninsula': fakeWebp(200, 125, 100), 'route-66': fakeWebp(200, 125, 101) };
   const heroes: HeroBase[] = IDS.map((id, i) => {
     const ratings = IDS.map((_, j) => (j === i ? '.' : String((i + j) % 5))).join('');
-    return { id, name: `영웅${i}`, en: `Hero ${i}`, role: roles[i % 3], sub: 'Sub', page: 'https://namu.wiki/w/x', mu: ratings, sy: ratings };
+    return { id, name: `영웅${i}`, en: `Hero ${i}`, role: roles[i % 3], sub: 'Sub', page: 'https://namu.wiki/w/x', mu: ratings, sy: ratings, img: imageHash(heroPics[id]) };
   });
   const maps: MapBase[] = [
-    { id: '남극-반도', name: '남극 반도', mode: '쟁탈', slug: 'antarctic-peninsula', page: 'https://namu.wiki/w/a', sym: true, atk: [['h0', null]], def: [['h0', null]] },
-    { id: '66번-국도', name: '66번 국도', mode: '호위', slug: 'route-66', page: 'https://namu.wiki/w/b', sym: false, atk: [['h1', '메모']], def: [['h2', null]] },
+    { id: '남극-반도', name: '남극 반도', mode: '쟁탈', slug: 'antarctic-peninsula', page: 'https://namu.wiki/w/a', sym: true, atk: [['h0', null]], def: [['h0', null]], img: imageHash(mapPics['antarctic-peninsula']) },
+    { id: '66번-국도', name: '66번 국도', mode: '호위', slug: 'route-66', page: 'https://namu.wiki/w/b', sym: false, atk: [['h1', '메모']], def: [['h2', null]], img: imageHash(mapPics['route-66']) },
   ];
   const mapRows = Object.fromEntries(IDS.map((id, i): [string, MapStat] => [id, ['B', round1(0.8 * META[i] + 0.05 * FIT[i] + 6), META[i], FIT[i], 50, 10, 2]]));
   const stats: BuiltData['stats'] = {};
@@ -47,6 +52,7 @@ function built(): BuiltData {
     maps,
     stats,
     texts,
+    images: { heroes: heroPics, maps: mapPics },
   };
 }
 
@@ -173,6 +179,42 @@ describe('validateData', () => {
     const prev = built();
     prev.meta.counts.muTexts = 10;
     expect(errors(built(), prev).some(e => e.startsWith('개수: muTexts가 10 → 6'))).toBe(true);
+  });
+
+  it('영웅 id는 파일 이름에 쓰므로 영문 소문자 · 숫자 · 하이픈만', () => {
+    const b = built();
+    b.heroes[0].id = '../h0';
+    expect(errors(b)).toContain('영웅 ../h0: id에 영문 소문자 · 숫자 · 하이픈 말고 다른 글자가 있음 (파일 이름에 씀)');
+  });
+
+  it('이미지가 없는 영웅·맵은 주의만 (사이트가 직접 그린 그림을 씀)', () => {
+    const b = built();
+    delete b.heroes[1].img;
+    delete b.images.heroes.h1;
+    delete b.maps[1].img;
+    delete b.images.maps['route-66'];
+    expect(errors(b)).toEqual([]);
+    const all = validateData(b, null, cfg);
+    expect(all.filter(i => i.level === 'warn').map(i => i.msg)).toEqual(['없어서 직접 그린 그림으로 보임: 영웅 h1, 맵 66번-국도']);
+    expect(all.some(i => i.level === 'info' && i.msg === '영웅 초상화 5/6, 맵 이미지 1/2')).toBe(true);
+  });
+
+  it('이미지 파일이 없거나, WebP가 아니거나, 상한을 넘거나, 해시가 다르거나, 목록에 없는 것이면 오류', () => {
+    const b = built();
+    delete b.images.maps['route-66'];
+    b.images.heroes.h2 = fakeWebp(256, 256, 99);
+    b.images.heroes.h3 = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    b.images.heroes.h4 = fakeWebp(2048, 256, 4);
+    b.images.heroes.zz = fakeWebp(256, 256, 5);
+    delete b.heroes[5].img;
+    expect(errors(b)).toEqual([
+      `영웅 h2: img 값 ${b.heroes[2].img}이 이미지 해시 ${imageHash(b.images.heroes.h2)}와 다름`,
+      '영웅 h3: WebP 파일이 아님',
+      '영웅 h4: 크기가 2048×256 (상한 1024px)',
+      '영웅 h5: img 값이 없는데 이미지가 있음',
+      `맵 66번-국도: img 값(${b.maps[1].img})은 있는데 이미지 파일이 없음`,
+      '이미지: 영웅 목록에 없는 zz의 초상화',
+    ]);
   });
 });
 

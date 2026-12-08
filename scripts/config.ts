@@ -38,7 +38,14 @@ export const CONFIG = {
     asset: 'guide-data.tar.gz',
     overwatch: 'src/data/overwatch.json',
     guide: 'src/data/guide.json',
+    /** 영웅 초상화: <이 폴더>/<영웅 id>.webp */
+    heroImages: 'public/guide-images/heroes',
+    /** guide.json 맵의 image('./guide-images/maps/리알토.webp')가 가리키는 기준 폴더 */
+    site: 'public',
   },
+  /** 블리자드 이미지(영웅 초상화 · 맵 이미지) 한 장의 상한. 넘으면 쓰지 않음.
+   *  owc 묶음의 것은 영웅 256×256 · 9~19KB, 맵 200×125 · 4~8KB */
+  image: { maxBytes: 200_000, maxSide: 1024 },
 } as const;
 
 /** OW ATHENA 영문 이름 → owc id (규칙: 소문자, 공백은 '-') 중 규칙에서 벗어나는 것 */

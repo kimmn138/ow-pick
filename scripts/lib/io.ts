@@ -22,16 +22,24 @@ export function writeText(file: string, text: string): void {
   writeFileSync(file, text.replace(/\r\n/g, '\n').replace(/\n*$/, '\n'), 'utf8');
 }
 
+/** 폴더를 만들고 바이트 그대로 씀 (이미지) */
+export function writeBytes(file: string, data: Uint8Array): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, data);
+}
+
 export function readJsonFile<T>(file: string): T {
   return JSON.parse(readFileSync(file, 'utf8')) as T;
 }
 
+export const readBytes = (file: string): Buffer => readFileSync(file);
+
 export const exists = existsSync;
 
-/** dir 안에서 keep에 없는 .json 파일을 지움 (사라진 영웅·티어의 파일 정리) */
-export function removeStaleJson(dir: string, keep: Set<string>): void {
+/** dir 안에서 확장자가 ext이고 keep에 없는 파일을 지움 (사라진 영웅·티어·이미지의 파일 정리) */
+export function removeStale(dir: string, keep: Set<string>, ext = '.json'): void {
   if (!existsSync(dir)) return;
-  for (const f of readdirSync(dir)) if (f.endsWith('.json') && !keep.has(f)) rmSync(path.join(dir, f));
+  for (const f of readdirSync(dir)) if (f.endsWith(ext) && !keep.has(f)) rmSync(path.join(dir, f));
 }
 
 /** 한국 시간 기준 오늘 날짜 'YYYY-MM-DD' */

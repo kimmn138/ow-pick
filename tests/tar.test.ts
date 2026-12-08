@@ -1,19 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { extractFromTarGz } from '../scripts/lib/tar.ts';
-
-/** 테스트용 tar 항목 하나 (체크섬은 읽는 쪽이 쓰지 않아 비워 둠) */
-function entry(name: string, content: string, type = '0'): Buffer {
-  const data = Buffer.from(content, 'utf8');
-  const h = Buffer.alloc(512);
-  h.write(name.slice(0, 100), 0, 'utf8');
-  h.write('0000644\0', 100, 'ascii');
-  h.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'ascii');
-  h.write(type, 156, 'ascii');
-  h.write('ustar\0', 257, 'ascii');
-  h.write('00', 263, 'ascii');
-  return Buffer.concat([h, data, Buffer.alloc((512 - (data.length % 512)) % 512)]);
-}
+import { tarEntry as entry } from './helpers.ts';
 
 describe('extractFromTarGz', () => {
   const tar = Buffer.concat([

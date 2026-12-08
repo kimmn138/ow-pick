@@ -20,7 +20,17 @@ describe.skipIf(!existsSync(archive))('프로토타입과 같은 결과 (owc 202
       date: '2026-12-06',
     });
     const merged = withStats(b.heroes, b.maps, b.stats.All!);
-    expect(merged.heroes).toEqual(readJson(SNAPSHOT, 'heroes.json'));
-    expect(merged.maps).toEqual(readJson(SNAPSHOT, 'maps.json'));
+    // 이미지 해시(img)는 프로토타입에 없는 값이라 빼고 비교
+    const noImg = <T extends { img?: string }>(xs: T[]) =>
+      xs.map(x => {
+        const c = { ...x };
+        delete c.img;
+        return c;
+      });
+    expect(noImg(merged.heroes)).toEqual(readJson(SNAPSHOT, 'heroes.json'));
+    expect(noImg(merged.maps)).toEqual(readJson(SNAPSHOT, 'maps.json'));
+    expect(b.heroes.filter(h => h.img)).toHaveLength(54);
+    // 네온 교차로는 owc 묶음에 3840×2077 JPG만 있어서 owc에서는 이미지를 얻지 못함
+    expect(b.maps.filter(m => !m.img).map(m => m.id)).toEqual(['네온-교차로']);
   });
 });

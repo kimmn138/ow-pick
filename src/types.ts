@@ -31,6 +31,9 @@ export interface HeroBase {
   mu: string;
   /** 궁합 '0'~'4' = 매우 나쁨~매우 좋음, '.' = 평가 없음 */
   sy: string;
+  /** 초상화(data/img/heroes/<id>.webp, 블리자드 이미지)의 내용 해시 8자리. 주소 끝에 붙여 바뀌면 새로 받게 함.
+   *  없으면 초상화 없음 (직접 그린 아바타) */
+  img?: string;
 }
 
 /** 나무위키 맵 추천 픽 [영웅, 메모] */
@@ -49,6 +52,8 @@ export interface MapBase {
   sym: boolean;
   atk: Rec[];
   def: Rec[];
+  /** 맵 이미지(data/img/maps/<slug>.webp, 블리자드 이미지)의 내용 해시 8자리. 없으면 직접 그린 그림 */
+  img?: string;
 }
 
 /** [등급, Total, Meta score, Fit, Win%, Pick%, Ban%] — 프로토타입 maps.json의 st와 같음 */

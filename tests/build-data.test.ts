@@ -2,10 +2,10 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { buildData, readBuilt, textEntry, writeBuilt } from '../scripts/build-data.ts';
+import { buildData, imageHash, keepPrevImages, readBuilt, textEntry, writeBuilt } from '../scripts/build-data.ts';
 import { toLines } from '../scripts/lib/io.ts';
-import type { AthenaSnapshot, OwcData } from '../scripts/types.ts';
-import { FIXTURES, readJson } from './helpers.ts';
+import type { AthenaSnapshot, OwcData, OwcImages } from '../scripts/types.ts';
+import { FIXTURES, fakeWebp, readJson } from './helpers.ts';
 
 const owc = (): OwcData => ({
   overwatch: readJson(FIXTURES, 'owc-mini', 'overwatch.json'),
@@ -28,6 +28,13 @@ const ath = (): AthenaSnapshot => ({
 });
 
 const release = { tag: 'guide-data-2026-12-06', date: '2026-12-06' };
+
+/** owc 묶음의 이미지: 캐서디 초상화와 66번 국도 이미지는 없음 */
+const pics = (): OwcImages => ({
+  heroes: { 'd-va': fakeWebp(256, 256, 1), ana: fakeWebp(256, 256, 2) },
+  maps: { '남극-반도': fakeWebp(200, 125, 3) },
+  skipped: {},
+});
 
 describe('buildData: owc + OW ATHENA → 사이트 데이터', () => {
   const b = buildData(owc(), ath(), release);
@@ -86,6 +93,33 @@ describe('buildData: owc + OW ATHENA → 사이트 데이터', () => {
     delete a.names.ana;
     expect(() => buildData(owc(), a, release)).toThrow(/영문 이름/);
   });
+
+  it('이미지: 있는 영웅·맵만 img(내용 해시 8자리), 파일 키는 영웅 id · 맵 slug', () => {
+    const p = pics();
+    const c = buildData({ ...owc(), images: p }, ath(), release);
+    expect(c.heroes.map(h => h.img ?? null)).toEqual([imageHash(p.heroes['d-va']), null, imageHash(p.heroes.ana)]);
+    expect(c.heroes[0].img).toMatch(/^[0-9a-f]{8}$/);
+    expect('img' in c.heroes[1]).toBe(false);
+    expect(c.maps.map(m => m.img ?? null)).toEqual([imageHash(p.maps['남극-반도']), null]);
+    expect(Object.keys(c.images.heroes)).toEqual(['d-va', 'ana']);
+    expect(Object.keys(c.images.maps)).toEqual(['antarctic-peninsula']);
+    expect(b.images).toEqual({ heroes: {}, maps: {} }); // owc 이미지가 없으면 이미지 없이
+  });
+
+  it('keepPrevImages: owc 묶음에서 못 얻은 이미지만 커밋된 것을 그대로 씀', () => {
+    const prev = buildData(
+      { ...owc(), images: { heroes: { cassidy: fakeWebp(256, 256, 7), 'd-va': fakeWebp(256, 256, 8) }, maps: { '66번-국도': fakeWebp(200, 125, 9) }, skipped: {} } },
+      ath(),
+      release,
+    );
+    const cur = buildData({ ...owc(), images: pics() }, ath(), release);
+    expect(keepPrevImages(cur, prev)).toEqual(['영웅 cassidy', '맵 66번-국도']);
+    expect(cur.heroes[1].img).toBe(prev.heroes[1].img);
+    expect(cur.images.heroes.cassidy).toBe(prev.images.heroes.cassidy);
+    expect(cur.images.maps['route-66']).toBe(prev.images.maps['route-66']);
+    expect(cur.heroes[0].img).toBe(imageHash(pics().heroes['d-va'])); // owc에서 얻은 것은 새것
+    expect(keepPrevImages(cur, null)).toEqual([]);
+  });
 });
 
 describe('파일 쓰기와 읽기', () => {
@@ -108,6 +142,20 @@ describe('파일 쓰기와 읽기', () => {
     delete b.texts.ana;
     writeBuilt(b, dir);
     expect(readdirSync(path.join(dir, 'text')).sort()).toEqual(['cassidy.json', 'd-va.json']);
+  });
+
+  it('이미지: img/heroes/<id>.webp · img/maps/<slug>.webp에 바이트 그대로, 다시 읽으면 같은 값, 없어진 것은 지움', () => {
+    const p = pics();
+    const b = buildData({ ...owc(), images: p }, ath(), release);
+    writeBuilt(b, dir);
+    expect(readdirSync(path.join(dir, 'img', 'heroes')).sort()).toEqual(['ana.webp', 'd-va.webp']);
+    expect(readdirSync(path.join(dir, 'img', 'maps'))).toEqual(['antarctic-peninsula.webp']);
+    expect(readFileSync(path.join(dir, 'img', 'heroes', 'ana.webp')).equals(p.heroes.ana)).toBe(true);
+    expect(readBuilt(dir)).toEqual(b);
+    writeBuilt(buildData(owc(), ath(), release), dir); // 이미지 없음
+    expect(readdirSync(path.join(dir, 'img', 'heroes'))).toEqual([]);
+    expect(readdirSync(path.join(dir, 'img', 'maps'))).toEqual([]);
+    expect(readBuilt(dir)!.images).toEqual({ heroes: {}, maps: {} });
   });
 });
 

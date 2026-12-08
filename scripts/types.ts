@@ -1,5 +1,5 @@
 // 데이터 파이프라인 안에서만 쓰는 타입: 원본(owc, OW ATHENA)과 변환 결과
-import type { DataMeta, HeroBase, HeroId, HeroText, MapBase, RankTier, Role, TierStats } from '../src/types.ts';
+import type { DataMeta, HeroBase, HeroId, HeroText, MapBase, MapId, RankTier, Role, TierStats } from '../src/types.ts';
 
 /** owc 릴리스 src/data/overwatch.json의 영웅 */
 export interface OwcHero {
@@ -28,13 +28,27 @@ export interface OwcMap {
   id: string;
   name: string;
   page: string;
+  /** 맵 이미지 (owc 사이트 기준 경로). 예: './guide-images/maps/리알토.webp' */
+  image?: string | null;
   attack: OwcPick[];
   defense: OwcPick[];
+}
+
+/** owc 묶음에서 꺼낸 블리자드 이미지 중 사이트에 올릴 수 있는 것 (WebP, 상한 안) */
+export interface OwcImages {
+  /** 영웅 id → 초상화 */
+  heroes: Record<HeroId, Buffer>;
+  /** owc 맵 id → 맵 이미지 */
+  maps: Record<MapId, Buffer>;
+  /** 쓰지 못한 것과 까닭. 키는 '영웅 <id>' · '맵 <id>' (keepPrevImages의 결과와 같은 모양) */
+  skipped: Record<string, string>;
 }
 
 export interface OwcData {
   overwatch: { heroes: OwcHero[]; matchups: Record<HeroId, OwcRating[]> };
   guide: { heroSynergies: Record<HeroId, OwcRating[]>; mapModes: { label: string; maps: OwcMap[] }[] };
+  /** 없으면 이미지 없이 만듦 */
+  images?: OwcImages;
 }
 
 export interface OwcRelease {
@@ -62,6 +76,14 @@ export interface AthenaSnapshot {
   tiers: Partial<Record<RankTier, TierStats>>;
 }
 
+/** 사이트에 올리는 이미지: public/data/img/heroes/<영웅 id>.webp, public/data/img/maps/<맵 slug>.webp.
+ *  img 값(내용 해시)이 있는 영웅·맵의 것만 */
+export interface BuiltImages {
+  heroes: Record<HeroId, Buffer>;
+  /** 키 = 맵 slug */
+  maps: Record<string, Buffer>;
+}
+
 /** 변환 결과 = public/data 아래 파일들 */
 export interface BuiltData {
   meta: DataMeta;
@@ -69,4 +91,5 @@ export interface BuiltData {
   maps: MapBase[];
   stats: Partial<Record<RankTier, TierStats>>;
   texts: Record<HeroId, HeroText>;
+  images: BuiltImages;
 }

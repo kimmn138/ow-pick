@@ -7,3 +7,35 @@ export const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 export const SNAPSHOT = path.join(FIXTURES, 'snapshot-2026-12-08');
 
 export const readJson = <T>(...parts: string[]): T => JSON.parse(readFileSync(path.join(...parts), 'utf8')) as T;
+
+const u32 = (v: number) => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(v >>> 0);
+  return b;
+};
+
+/** RIFF로 감싼 WebP 청크 하나 (홀수 길이면 한 바이트 채움) */
+export function riffWebp(fourcc: string, data: Buffer): Buffer {
+  const chunk = Buffer.concat([Buffer.from(fourcc, 'latin1'), u32(data.length), data, Buffer.alloc(data.length % 2)]);
+  return Buffer.concat([Buffer.from('RIFF', 'latin1'), u32(4 + chunk.length), Buffer.from('WEBP', 'latin1'), chunk]);
+}
+
+/** 머리만 맞춘 가짜 WebP (무손실 VP8L). 그림으로 풀리지는 않지만 가로·세로와 RIFF 크기는 맞음.
+ *  seed가 다르면 내용(해시)이 다르고, extra만큼 길어짐 */
+export function fakeWebp(w: number, h: number, seed = 0, extra = 0): Buffer {
+  const size = u32(((w - 1) & 0x3fff) | (((h - 1) & 0x3fff) << 14));
+  return riffWebp('VP8L', Buffer.concat([Buffer.from([0x2f]), size, u32(seed), Buffer.alloc(3 + extra)]));
+}
+
+/** 테스트용 tar 항목 하나 (체크섬은 읽는 쪽이 쓰지 않아 비워 둠) */
+export function tarEntry(name: string, content: string | Buffer, type = '0'): Buffer {
+  const data = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
+  const h = Buffer.alloc(512);
+  h.write(name, 0, 100, 'utf8');
+  h.write('0000644\0', 100, 'ascii');
+  h.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 'ascii');
+  h.write(type, 156, 'ascii');
+  h.write('ustar\0', 257, 'ascii');
+  h.write('00', 263, 'ascii');
+  return Buffer.concat([h, data, Buffer.alloc((512 - (data.length % 512)) % 512)]);
+}

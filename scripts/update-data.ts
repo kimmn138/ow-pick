@@ -4,7 +4,7 @@
 //   keep: 커밋된 통계를 그대로 쓰고 owc만 갱신 (Actions에서 ATHENA가 막혔을 때)
 // 검증에서 오류가 하나라도 나오면 public/data를 건드리지 않고 exit 1로 끝냅니다.
 import { fetchAthena } from './athena.ts';
-import { buildData, readBuilt, writeBuilt } from './build-data.ts';
+import { buildData, keepPrevImages, readBuilt, writeBuilt } from './build-data.ts';
 import { CACHE_DIR, MAP_SLUG, PUBLIC_DATA } from './config.ts';
 import { fetchOwc } from './fetch-owc.ts';
 import type { AthenaSnapshot, BuiltData, OwcData } from './types.ts';
@@ -60,9 +60,13 @@ async function main() {
 
   log('3/4 변환');
   const built = buildData(owc.data, ath, owc.release);
+  // owc 묶음의 이미지를 쓸 수 없으면(없음, WebP가 아님, 너무 큼) 커밋된 이미지를 그대로 씀
+  const kept = new Set(keepPrevImages(built, prev));
 
   log('4/4 검증');
   const issues = validateData(built, prev);
+  for (const [what, why] of Object.entries(owc.data.images?.skipped ?? {}))
+    issues.push({ level: 'info', where: what, msg: `owc 이미지를 쓰지 않음: ${why}${kept.has(what) ? ' → 커밋된 이미지를 그대로 씀' : ''}` });
   report(issues, '데이터 검증');
   if (issues.some(i => i.level === 'error')) {
     console.error('검증에 실패해서 public/data를 바꾸지 않았습니다.');
