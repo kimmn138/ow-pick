@@ -1,7 +1,7 @@
 /* 색·글꼴·부품 모양은 프로토타입 index.html의 <style> 블록에서 왔고, 화면 배치는 PLAN 16장(화면 개편)에서 바꿨습니다. */
 /* VOICE everyday hobby tool with a little broadcast energy, plain words
    IDEA an esports draft screen: blue team and red team face each other over the map, my pick sits in my team's line-up
-   PICTURE one board: team slots on blue and red fields meeting in the gap between the teams, the chosen map drawn faintly underneath,
+   PICTURE one board: team slots on blue and red fields meeting in the gap between the teams, the chosen map faintly underneath,
            my pick card standing out in orange inside our line-up, the play guide beside it
    COLOUR white ground (night #0d1015), ally blue #1b5cf0, enemy red #e2322c, pick orange #ff7a00 as the one accent
    TYPE Black Han Sans for names and numbers + Pretendard for text
@@ -28,15 +28,18 @@ button{cursor:pointer}
 .ri{width:20px;height:20px;flex:none;fill:currentColor}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-/* 직접 그린 그림 (ui/art.ts): 영웅 아바타, 티어 배지, 맵 풍경 */
+/* 그림 (ui/art.ts): 영웅 초상화(밑에 직접 그린 글자 아바타), 티어 배지, 맵 이미지(없으면 직접 그린 풍경) */
 .av{--h:210;position:relative;flex:none;display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;background:linear-gradient(145deg,hsl(var(--h) 72% 60%),hsl(calc(var(--h) + 34) 64% 36%));color:#fff;font:400 18px/1 "Black Han Sans",sans-serif;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);text-shadow:0 1px 2px rgba(0,0,0,.25)}
 /* 아바타 글자: 영웅 이름을 감싼 b(.mt b, .cpm b, .hb b …)의 글꼴·배치가 들어오지 않게 모두 풀고 .av의 글꼴을 이어받음 */
 .av.av>b{all:unset;transform:translateY(1px)}
 .av .ri{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;padding:2.5px;border-radius:50%;background:#fff;color:#2b3443;box-shadow:0 0 0 1px rgba(0,0,0,.12)}
 .av.s{width:24px;height:24px;border-radius:7px;font-size:13px}.av.s .ri{width:12px;height:12px;padding:2px;right:-3px;bottom:-3px}
 .av.l{width:60px;height:60px;border-radius:16px;font-size:30px}.av.l .ri{width:22px;height:22px;padding:3.5px;right:-5px;bottom:-5px}
+/* 초상화는 글자 아바타 위에 덮음. 못 받으면 img를 지워 글자가 보임. 역할 아이콘과 밴 사선은 그 위 */
+.av>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;box-shadow:0 0 0 1px rgba(0,0,0,.1)}
 .te{width:20px;height:20px;flex:none;display:block}
 .mart{display:block;width:100%;height:100%}
+img.mart{object-fit:cover}
 
 /* 머리말 */
 .hd{padding-block:clamp(14px,2vw,22px)}
@@ -101,6 +104,8 @@ button{cursor:pointer}
 .board{position:relative;isolation:isolate;border-radius:22px;color:#fff;padding:14px 16px 16px;background:linear-gradient(90deg,var(--blue) 0 50%,var(--red) 50% 100%)}
 .bart{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none}
 .bart .mart{position:absolute;left:0;right:0;bottom:0;height:62%}
+/* 맵 이미지는 보드 전체에: 흐리게 해서 팀 색(파랑·빨강)으로 물들이고 위로 갈수록 투명하게 (팀 이름·슬롯 글자가 잘 읽히게) */
+.bart .mart.mpic{top:0;height:100%;opacity:.34;mix-blend-mode:luminosity;filter:blur(2px);transform:scale(1.05);-webkit-mask-image:linear-gradient(to top,#000 30%,transparent 92%);mask-image:linear-gradient(to top,#000 30%,transparent 92%)}
 .bart .mname{position:absolute;right:18px;bottom:6px;font:400 clamp(28px,4vw,54px)/1 "Black Han Sans",sans-serif;color:#fff;opacity:.12;white-space:nowrap}
 .bgrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 .th{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 10px;min-height:38px}
@@ -313,5 +318,6 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
   .bgrid{grid-template-columns:minmax(0,1fr);gap:0}
   .team.en{background:var(--red);margin:14px -12px -12px;padding:12px;border-radius:0 0 22px 22px}
   .bart .mart{top:0;bottom:auto;height:150px;opacity:.9;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+  .bart .mart.mpic{height:190px;opacity:.4;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
   .bart .mname{display:none}
 }

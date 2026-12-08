@@ -1,4 +1,4 @@
-// 맵 선택 창: 모드별로 맵 그림(직접 그린 것, ui/art.ts)과 이름. 고르면 app.ts가 상태를 바꿉니다.
+// 맵 선택 창: 모드별로 맵 이미지(없으면 직접 그린 풍경, ui/art.ts)와 이름. 고르면 app.ts가 상태를 바꿉니다.
 import { ctx } from '../ctx.ts';
 import { mapThumb } from './art.ts';
 import { $, $$, esc } from './dom.ts';

@@ -7,6 +7,7 @@ import { normTiers } from './core/stats.ts';
 import { loadBase, loadStats } from './data/load.ts';
 import { setTextListener } from './data/texts.ts';
 import type { RankTier, TierStats } from './types.ts';
+import { installImageFallback } from './ui/art.ts';
 import { $, esc, toast } from './ui/dom.ts';
 import { initMapPicker } from './ui/mappick.ts';
 import { refreshBodies } from './ui/panel.ts';
@@ -25,6 +26,7 @@ async function firstStats(saved: RankTier[]): Promise<{ tiers: RankTier[]; stats
 }
 
 async function boot(): Promise<void> {
+  installImageFallback();
   initTierBox();
   bindEvents();
   setTextListener(refreshBodies);

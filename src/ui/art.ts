@@ -1,7 +1,10 @@
-// 직접 그린 그림: 영웅 아바타, 맵 풍경, 티어 배지. 블리자드 공식 이미지(초상화, 맵 스크린샷, 랭크 엠블럼)는 쓰지 않고(README),
-// 같은 자리에 코드로 그린 SVG를 넣습니다. 그림은 모두 이름이나 id에서 정해지므로 같은 영웅·맵은 항상 같은 그림입니다.
+// 영웅 초상화 · 맵 이미지 · 티어 배지.
+// 초상화와 맵 이미지는 owc 데이터 묶음에 든 블리자드 이미지(public/data/img, LICENSE-DATA.md)를 씁니다.
+// 이미지가 없거나 받지 못하면 같은 자리에 코드로 그린 그림(이름 첫 글자 아바타, 맵 풍경)을 넣습니다.
+// 랭크 엠블럼은 owc 묶음에 없어서 티어 배지는 직접 그린 것만 씁니다.
+// 직접 그린 그림은 모두 이름이나 id에서 정해지므로 같은 영웅·맵은 항상 같은 그림입니다.
 import { ctx } from '../ctx.ts';
-import type { HeroId, MapBase, RankTier } from '../types.ts';
+import type { HeroBase, HeroId, MapBase, RankTier } from '../types.ts';
 import { esc, icon } from './dom.ts';
 
 /** 문자열 → 32비트 해시 (FNV-1a) */
@@ -25,16 +28,52 @@ function seeded(seed: string): () => number {
   };
 }
 
+// ── 공식 이미지 ─────────────────────────────────────────────
+
+const IMG = `${import.meta.env.BASE_URL}data/img/`;
+/** 받지 못한 이미지 주소. 다시 그릴 때 또 요청하지 않고 바로 직접 그린 그림을 씀 */
+const failed = new Set<string>();
+
+/** 이미지 주소. 끝의 ?v=<내용 해시>로 이미지가 바뀌면 새로 받음. 이미지가 없거나 받지 못했으면 null */
+function imgSrc(path: string, v: string | undefined): string | null {
+  if (!v) return null;
+  const src = `${IMG}${path}.webp?v=${v}`;
+  return failed.has(src) ? null : src;
+}
+const heroSrc = (h: HeroBase) => imgSrc(`heroes/${h.id}`, h.img);
+const mapSrc = (m: MapBase) => imgSrc(`maps/${m.slug}`, m.img);
+
+/** 이미지를 받지 못하면(파일 없음, 연결 끊김) 그 자리를 직접 그린 그림으로 바꿈. 처음에 한 번 설치 (main.ts).
+ *  data-fb: h = 초상화(지우면 아래의 글자 아바타가 보임), t:<맵 id> = 작은 맵 그림, b:<맵 id> = 보드 배경 */
+export function installImageFallback(): void {
+  document.addEventListener(
+    'error',
+    e => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || !img.dataset.fb) return;
+      failed.add(img.getAttribute('src') ?? '');
+      const fb = img.dataset.fb;
+      const m = fb === 'h' ? undefined : ctx.base.maps.find(x => x.id === fb.slice(2));
+      if (m) img.outerHTML = fb[0] === 't' ? drawnThumb(m) : drawnBackdrop(m);
+      else img.remove();
+    },
+    true, // error 이벤트는 위로 올라가지 않아서 잡는 단계에서 받음
+  );
+}
+
 // ── 영웅 아바타 ─────────────────────────────────────────────
 
 /** 아바타 글자: 이름 첫 글자 (영문은 대문자). 예: 캐서디 → 캐, D.Va → D */
 const initial = (name: string) => [...name.trim()][0]?.toUpperCase() ?? '?';
 
-/** 영웅 아바타: 영웅마다 정해진 색 바탕에 이름 첫 글자, 오른쪽 아래에 역할 아이콘. size = '' | 's' | 'l' */
+/** 영웅 아바타: 초상화, 오른쪽 아래에 역할 아이콘. size = '' | 's' | 'l'.
+ *  초상화 밑에 영웅마다 정해진 색 바탕과 이름 첫 글자를 깔아 두어, 초상화가 없거나 받는 동안에는 그것이 보임 */
 export function avatar(id: HeroId, size = ''): string {
   const h = ctx.d.by[id];
   if (!h) return '';
-  return `<span class="av${size ? ' ' + size : ''}" style="--h:${hash(id) % 360}" aria-hidden="true"><b>${esc(initial(h.name))}</b>${icon(h.role)}</span>`;
+  const src = heroSrc(h);
+  const pic = src ? `<img src="${esc(src)}" alt="" loading="lazy" data-fb="h">` : '';
+  return `<span class="av${size ? ' ' + size : ''}" style="--h:${hash(id) % 360}" aria-hidden="true"><b>${esc(initial(h.name))}</b>${pic}${icon(h.role)}</span>`;
 }
 
 // ── 티어 배지 ───────────────────────────────────────────────
@@ -74,7 +113,7 @@ export function tierEmblem(t: RankTier): string {
   return `<svg class="te" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
 
-// ── 맵 풍경 ─────────────────────────────────────────────────
+// ── 맵 풍경 (맵 이미지가 없을 때) ───────────────────────────
 // 1200×320 풍경을 먼 곳 · 중간 · 가까운 곳 세 겹의 실루엣으로 그립니다. 맵마다 테마(설산, 도시, 해안 …)와 색을 정하고,
 // 실루엣 모양은 맵 id를 씨앗으로 한 난수로 정해서 같은 테마라도 맵마다 다릅니다.
 // 보드 배경은 흰색 반투명 실루엣, 맵 선택 버튼과 맵 고르기 창의 작은 그림은 색을 입힌 것입니다.
@@ -380,17 +419,29 @@ function paths(m: MapBase): [string, string, string] {
 
 let gradN = 0;
 
-/** 색을 입힌 작은 맵 그림 (맵 선택 버튼, 맵 고르기 창). 하늘 그라데이션 id는 그림마다 다르게
+/** 색을 입힌 작은 맵 그림. 하늘 그라데이션 id는 그림마다 다르게
  *  (같은 맵 그림이 두 군데 있을 때 닫힌 창 안의 것을 가리키면 하늘이 안 그려짐) */
-export function mapThumb(m: MapBase): string {
+function drawnThumb(m: MapBase): string {
   const [, top, bottom, far, mid, near] = artOf(m);
   const [a, b, c] = paths(m);
   const g = `sky${++gradN}`;
   return `<svg class="mart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#${g})"/><path d="${a}" fill="${far}"/><path d="${b}" fill="${mid}"/><path d="${c}" fill="${near}"/></svg>`;
 }
 
-/** 보드 배경: 흰색 반투명 실루엣 (파랑·빨강 바탕 위에 깔림) */
-export function mapBackdrop(m: MapBase): string {
+/** 흰색 반투명 실루엣 (보드 배경) */
+function drawnBackdrop(m: MapBase): string {
   const [a, b, c] = paths(m);
   return `<svg class="mart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path d="${a}" fill="#fff" fill-opacity=".09"/><path d="${b}" fill="#fff" fill-opacity=".13"/><path d="${c}" fill="#fff" fill-opacity=".17"/></svg>`;
 }
+
+/** 맵 이미지 img. kind t = 작은 그림, b = 보드 배경 (못 받으면 installImageFallback이 직접 그린 그림으로 바꿈) */
+function mapPhoto(m: MapBase, kind: 't' | 'b'): string | null {
+  const src = mapSrc(m);
+  return src ? `<img class="mart mpic" src="${esc(src)}" alt="" loading="lazy" data-fb="${kind}:${esc(m.id)}">` : null;
+}
+
+/** 작은 맵 그림 (맵 선택 버튼, 맵 고르기 창): 맵 이미지, 없으면 색을 입힌 풍경 */
+export const mapThumb = (m: MapBase): string => mapPhoto(m, 't') ?? drawnThumb(m);
+
+/** 보드 배경 (파랑·빨강 바탕 위에 깔림): 맵 이미지를 팀 색으로 물들인 것, 없으면 흰색 반투명 실루엣 */
+export const mapBackdrop = (m: MapBase): string => mapPhoto(m, 'b') ?? drawnBackdrop(m);

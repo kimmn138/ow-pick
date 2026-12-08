@@ -1,5 +1,5 @@
 // 티어 선택 상자. 선택 규칙은 OW ATHENA와 같습니다(core/stats.ts toggleTier).
-// 랭크 엠블럼은 블리자드 이미지라서 쓰지 않고, 직접 그린 배지(ui/art.ts)와 체크 상자를 씁니다.
+// 랭크 엠블럼은 owc 데이터 묶음에 없어서 직접 그린 배지(ui/art.ts)와 체크 상자를 씁니다.
 import { ctx } from '../ctx.ts';
 import { RANK_TIERS, TIER_LABEL, sameTiers, tierLabel } from '../core/stats.ts';
 import type { RankTier } from '../types.ts';
