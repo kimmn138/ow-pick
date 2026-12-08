@@ -233,6 +233,17 @@ export interface PartyPick {
   ev: Eval;
 }
 
+/** 파티원 한 사람만 바꿀 때의 순위 (PLAN 21장) */
+export interface Solo {
+  /** 우리 팀 슬롯 번호 */
+  slot: number;
+  role: Role;
+  /** 지금 그 슬롯의 영웅 */
+  cur: HeroId | null;
+  /** 그 슬롯 역할 영웅을 점수 순으로. 지금 영웅도 들어 있음 */
+  ranking: Eval[];
+}
+
 /** 내 역할을 바꿀 때 우리 팀에서 뺀 영웅 (내 역할과 겹쳐서). 그 역할로 되돌리면 다시 넣음. 저장하지 않음 */
 export interface Benched {
   id: HeroId;

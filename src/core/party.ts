@@ -1,6 +1,7 @@
 // 2·3인큐 조합: 나와 파티원이 함께 바꿀 영웅 조합을 모두 계산해 점수 순으로 냅니다. 공식은 docs/PLAN.md 15장.
 // 각자의 점수는 evalHero 그대로이고, 각자의 아군 = 파티가 아닌 아군 + 조합의 다른 파티원(나 포함)입니다.
-import type { Combo, Eval, GameData, HeroId, PartyInput, PartyPick, Role } from '../types.ts';
+// 파티원 한 사람만 바꿀 때의 순위(soloRankings)는 21장입니다.
+import type { Combo, Eval, GameData, HeroId, PartyInput, PartyPick, Role, Solo } from '../types.ts';
 import { clamp, evalHero, fieldFor, pairVal, scoreOf, totalOf } from './score.ts';
 import { allyRoles } from './state.ts';
 
@@ -152,4 +153,27 @@ export function partyCombos(d: GameData, s: PartyInput, limit = 5): { combos: Co
     return { picks, total, score: scoreOf(total) };
   };
   return { combos: top.map(build), base: base ? build(base) : null };
+}
+
+/** 파티원마다 그 사람만 바꿀 때의 순위 (PLAN 21장). 나머지 아군과 나는 그대로 둡니다.
+ *  me = 내 카드의 영웅(고른 영웅, 없으면 1위). 없으면 null.
+ *  파티원의 아군 = 나 + 다른 아군 3칸 (partyCombos에서 파티원의 아군과 같은 순서).
+ *  후보 = 그 슬롯 역할 영웅 중 밴 · 다른 아군 · 나를 뺀 것. 지금 그 슬롯의 영웅도 들어감.
+ *  주력 영웅 필터는 나에게만이라 쓰지 않음. 순서는 내 순위(computeRanking)와 같음: total ↓, 같으면 시즌 Meta score ↓ */
+export function soloRankings(d: GameData, s: PartyInput, me: HeroId | null): Solo[] {
+  const ar = allyRoles(s.role);
+  const field = fieldFor(d, s) ?? undefined;
+  return s.party.map(slot => {
+    const others = s.allies.map((a, i) => (i === slot ? null : a));
+    const allies = [me, ...others];
+    const taken = new Set<HeroId>([...s.bans, ...allies.filter((x): x is HeroId => !!x)]);
+    const ranking = d.heroes
+      .filter(h => h.role === ar[slot] && !taken.has(h.id))
+      .map(h => evalHero(d, { ...s, allies }, h.id, field))
+      .sort((a, b) => b.total - a.total || d.by[b.id].meta - d.by[a.id].meta);
+    ranking.forEach((r, i) => {
+      r.rank = i + 1;
+    });
+    return { slot, role: ar[slot], cur: s.allies[slot], ranking };
+  });
 }

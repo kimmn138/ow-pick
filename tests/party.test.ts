@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { partyCombos } from '../src/core/party.ts';
+import { partyCombos, soloRankings } from '../src/core/party.ts';
 import { evalHero, fieldFor, indexData } from '../src/core/score.ts';
 import { EXAMPLE, allyRoles } from '../src/core/state.ts';
 import type { Hero, HeroId, MapRec, PartyInput, State } from '../src/types.ts';
@@ -128,5 +128,70 @@ describe('파티 조합 규칙', () => {
   it('기준선이 없는 경우: 파티원 슬롯이 비었거나, 그 영웅을 고를 수 없을 때(밴)', () => {
     expect(partyCombos(d, example({ party: [0], allies: [null, 'junkrat', 'moira', 'juno'] }))!.base).toBeNull();
     expect(partyCombos(d, example({ party: [0], bans: ['reinhardt'] }))!.base).toBeNull();
+  });
+});
+
+describe('파티원 혼자 바꿀 때 (PLAN 21장)', () => {
+  const count = (role: string) => d.heroes.filter(h => h.role === role).length;
+
+  it('파티를 표시하지 않으면 빈 목록', () => {
+    expect(soloRankings(d, example(), 'cassidy')).toEqual([]);
+  });
+
+  it('파티원마다 그 슬롯 역할 영웅을 evalHero로 계산한 순위. 파티원의 아군 = 나 + 다른 아군 3칸', () => {
+    const s = example({ party: [0, 2] });
+    const solos = soloRankings(d, s, 'cassidy');
+    expect(solos.map(x => [x.slot, x.role, x.cur])).toEqual([
+      [0, 'tank', 'reinhardt'],
+      [2, 'support', 'moira'],
+    ]);
+    for (const x of solos) {
+      const allies = ['cassidy', ...s.allies.map((a, i) => (i === x.slot ? null : a))];
+      const want = d.heroes
+        .filter(h => h.role === x.role && !s.bans.includes(h.id) && !allies.includes(h.id))
+        .map(h => evalHero(d, { ...s, allies }, h.id))
+        .sort((a, b) => b.total - a.total || d.by[b.id].meta - d.by[a.id].meta);
+      expect(x.ranking).toEqual(want.map((r, i) => ({ ...r, rank: i + 1 })));
+    }
+  });
+
+  it('후보: 밴 · 다른 아군 · 나는 빠지고 지금 그 슬롯의 영웅은 들어감. 주력 영웅 필터는 쓰지 않음', () => {
+    const [tank] = soloRankings(d, example({ party: [0] }), 'cassidy');
+    expect(tank.ranking.map(r => r.id)).toContain('reinhardt');
+    expect(tank.ranking.map(r => r.id)).not.toContain('doomfist');
+    expect(tank.ranking).toHaveLength(count('tank') - 2); // 밴 둠피스트 · 자리야
+    const [dps, sup] = soloRankings(d, example({ party: [1, 2], pool: ['cassidy'], poolOnly: true }), 'cassidy');
+    expect(dps.ranking.map(r => r.id)).toContain('junkrat');
+    expect(dps.ranking.map(r => r.id)).not.toContain('cassidy');
+    expect(dps.ranking).toHaveLength(count('damage') - 1); // 나(캐서디)만 빠짐
+    expect(sup.ranking.map(r => r.id)).toContain('moira');
+    expect(sup.ranking.map(r => r.id)).not.toContain('juno');
+    expect(sup.ranking).toHaveLength(count('support') - 1); // 다른 아군(주노)만 빠짐
+  });
+
+  it('파티 조합과 같은 계산: 내 영웅이 같은 조합의 그 파티원 점수와 끝자리까지 같음', () => {
+    const s = example({ party: [0] });
+    const [tank] = soloRankings(d, s, 'cassidy');
+    const combos = partyCombos(d, s, 10000)!.combos.filter(c => c.picks[0].ev.id === 'cassidy');
+    expect(combos).toHaveLength(tank.ranking.length);
+    for (const r of tank.ranking) expect({ ...combos.find(c => c.picks[1].ev.id === r.id)!.picks[1].ev, rank: r.rank }).toEqual(r);
+  });
+
+  it('내 영웅이 없으면(null) 파티원의 아군은 다른 아군 3칸만', () => {
+    const s = example({ party: [0] });
+    const [tank] = soloRankings(d, s, null);
+    const top = tank.ranking[0];
+    expect(top).toEqual({ ...evalHero(d, { ...s, allies: [null, null, 'junkrat', 'moira', 'juno'] }, top.id), rank: 1 });
+    expect(top.det.allies.map(a => a.id)).toEqual(['junkrat', 'moira', 'juno']);
+  });
+
+  it('시작 픽(상대 없음)은 내 순위와 같은 예상 상대로, 빈 파티원 슬롯은 지금 영웅 없이', () => {
+    const s = example({ party: [3], allies: ['reinhardt', 'junkrat', 'moira', null], enemies: [null, null, null, null, null] });
+    const [sup] = soloRankings(d, s, 'cassidy');
+    expect(sup.cur).toBeNull();
+    expect(sup.ranking).toHaveLength(count('support') - 1); // 다른 아군(모이라)만 빠짐
+    const top = sup.ranking[0];
+    expect(top.det.exp).toBe(true);
+    expect(top).toEqual({ ...evalHero(d, { ...s, allies: ['cassidy', 'reinhardt', 'junkrat', 'moira', null] }, top.id, fieldFor(d, s)!), rank: 1 });
   });
 });
