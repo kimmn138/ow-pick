@@ -1,0 +1,19 @@
+{
+  "heroes": [
+    { "id": "d-va", "name": "D.Va", "role": "tank", "avatar": "./guide-images/heroes/d-va.webp", "page": "https://namu.wiki/w/D.Va" },
+    { "id": "cassidy", "name": "캐서디", "role": "damage", "avatar": "./guide-images/heroes/cassidy.webp", "page": "https://namu.wiki/w/캐서디" },
+    { "id": "ana", "name": "아나", "role": "support", "avatar": "./guide-images/heroes/ana.webp", "page": "https://namu.wiki/w/아나" }
+  ],
+  "matchups": {
+    "d-va": [
+      { "target": "cassidy", "rating": "bad", "body": "  섬광탄이 아프다.{{fn:0}} 조심해야 한다.\n둘째 문단  ", "note": "섬광탄 설명\n\n" },
+      { "target": "ana", "rating": "good" },
+      { "target": "nobody", "rating": "veryGood", "body": "목록에 없는 영웅" }
+    ],
+    "cassidy": [
+      { "target": "d-va", "rating": "good", "body": "디바를 잡기 쉽다." },
+      { "target": "ana", "rating": "neutral", "body": "   " }
+    ],
+    "ana": [{ "target": "d-va", "rating": "veryBad" }]
+  }
+}

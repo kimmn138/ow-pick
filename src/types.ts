@@ -106,8 +106,10 @@ export interface DataMeta {
     date: string;
   };
   athena: {
-    region: 'Korea';
-    mode: 'competitive';
+    /** 항상 'Korea' (데이터 검증에서 확인) */
+    region: string;
+    /** 항상 'competitive' */
+    mode: string;
     /** 화면에 보이는 시즌 이름. 예: 'S5 Mid' */
     season: string;
     /** API 시즌 키. 예: 'S5_mid' */

@@ -1,0 +1,38 @@
+{
+  "heroSynergies": {
+    "d-va": [{ "target": "ana", "rating": "veryGood", "body": "나노 강화제를 받은 디바." }],
+    "cassidy": [],
+    "ana": [
+      { "target": "d-va", "rating": "good" },
+      { "target": "cassidy", "rating": "bad", "body": "자기 회복이 없다.{{fn:0}} 대신 섬광탄이 있다.{{fn:1}}", "note": "첫째 각주\n둘째 각주" }
+    ]
+  },
+  "mapModes": [
+    {
+      "id": "control",
+      "label": "쟁탈",
+      "maps": [
+        {
+          "id": "남극-반도",
+          "name": "남극 반도",
+          "page": "https://namu.wiki/w/남극 반도",
+          "attack": [{ "id": "d-va" }, { "id": "ana", "note": "높은 곳" }],
+          "defense": [{ "id": "d-va" }, { "id": "ana", "note": "높은 곳" }]
+        }
+      ]
+    },
+    {
+      "id": "escort",
+      "label": "호위",
+      "maps": [
+        {
+          "id": "66번-국도",
+          "name": "66번 국도",
+          "page": "https://namu.wiki/w/66번 국도",
+          "attack": [{ "id": "cassidy" }],
+          "defense": [{ "id": "ana", "note": "수비 메모" }]
+        }
+      ]
+    }
+  ]
+}
