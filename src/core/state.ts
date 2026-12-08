@@ -92,7 +92,7 @@ export function summary(s: State, d: GameData, visible: Eval[], tiers: readonly 
     `상대: ${names(s.enemies)}`,
     `우리: ${names(s.allies)}`,
     `밴: ${names(s.bans)}`,
-    `추천: ${
+    `${s.enemies.some(Boolean) ? '추천' : '시작 픽 추천'}: ${
       visible
         .slice(0, 3)
         .map((r, i) => `${i + 1}. ${d.by[r.id].name} ${r.score}점`)

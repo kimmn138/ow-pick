@@ -17,6 +17,13 @@ export const nm = (id: HeroId) => esc(ctx.d.by[id].name);
 export const names = (ids: HeroId[]) => ids.map(nm).join(', ');
 export const lastName = (ids: HeroId[]) => ctx.d.by[ids[ids.length - 1]].name;
 
+/** 시작 픽의 예상 상대 픽률을 낸 곳 (이스케이프 전). 고른 맵, 맵을 고르지 않았으면 이번 시즌.
+ *  at = '남극 반도에서' / '이번 시즌에' */
+export function fieldPlace(): { name: string; at: string } {
+  const m = ctx.d.mapBy[ctx.S.map];
+  return m ? { name: m.name, at: `${m.name}에서` } : { name: '이번 시즌', at: '이번 시즌에' };
+}
+
 export const chipsHTML = (r: Eval, n: number) =>
   reasons(ctx.d, r)
     .slice(0, n)

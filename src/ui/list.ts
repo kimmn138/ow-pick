@@ -1,4 +1,4 @@
-// 추천 순위 목록. 프로토타입과 같은 마크업입니다.
+// 추천 순위 목록. 프로토타입과 같은 마크업이고, 상대가 없을 때(시작 픽)는 제목만 바뀝니다.
 import { ctx } from '../ctx.ts';
 import { ROLE } from '../core/ko.ts';
 import type { Eval } from '../types.ts';
@@ -6,7 +6,7 @@ import { $, chipsHTML, esc, tierB } from './dom.ts';
 
 export function renderList(f: Eval | null): void {
   const { S, d, visible, showAll } = ctx;
-  $('#lTitle').textContent = `추천 순위 · ${ROLE[S.role]}`;
+  $('#lTitle').textContent = `${ctx.field ? '시작 픽 추천' : '추천 순위'} · ${ROLE[S.role]}`;
   $<HTMLInputElement>('#poolOnly').checked = S.poolOnly;
   if (!visible.length) {
     $('#rank').innerHTML = `<li class="empty">${S.poolOnly ? '주력 영웅으로 표시한 ' + ROLE[S.role] + ' 영웅이 없습니다. 필터를 끄고 별을 눌러 추가하세요.' : '추천할 영웅이 없습니다.'}</li>`;

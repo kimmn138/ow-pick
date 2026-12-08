@@ -65,9 +65,10 @@ export async function syncStats(): Promise<void> {
 }
 
 export function render(): void {
-  const { ranking, visible } = computeRanking(ctx.d, ctx.S);
+  const { ranking, visible, field } = computeRanking(ctx.d, ctx.S);
   ctx.ranking = ranking;
   ctx.visible = visible;
+  ctx.field = field;
   const f = focusRow(visible, ctx.S.sel);
   ctx.focus = f;
   renderBoard(f);

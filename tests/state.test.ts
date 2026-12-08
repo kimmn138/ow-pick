@@ -30,4 +30,12 @@ describe('조합 복사 문구', () => {
     expect(lines[0]).toBe('[오버워치 픽 추천] 맵: 남극 반도 · 내 역할: 딜러 · 티어: 다이아몬드 · 마스터');
     expect(lines[4]).toBe('추천: 1. 캐서디 74점  2. 시온 71점  3. 리퍼 68점');
   });
+
+  it('상대가 없으면 시작 픽 추천', () => {
+    const s = { ...structuredClone(EXAMPLE), enemies: [null, null, null, null, null] };
+    const { visible } = computeRanking(d, s);
+    const lines = summary(s, d, visible, ['All']).split('\n');
+    expect(lines[1]).toBe('상대: 없음');
+    expect(lines[4]).toBe('시작 픽 추천: 1. 캐서디 71점  2. 리퍼 64점  3. 트레이서 60점');
+  });
 });

@@ -181,6 +181,8 @@ dialog.pk::backdrop{background:rgba(8,12,20,.55)}
 .tsel label:hover{background:var(--card)}
 .tsel input{width:20px;height:20px;margin:0;accent-color:var(--org)}
 .basis{margin:6px 0 0}
+/* 시작 픽: 자주 나오는 영웅의 픽률은 상성 값과 구분되게 회색 */
+.wk em.pr{color:#5b6575}
 /* 상대법·궁합 본문 펼침 */
 button.rd{border:0;background:none;cursor:pointer}
 .rd[aria-expanded=true]{background:var(--blue2)}

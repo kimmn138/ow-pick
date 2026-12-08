@@ -1,12 +1,13 @@
 // 운영법 패널: 점수 분해, 게임 플랜, 상대별 상성·상대법, 아군과의 호흡, 맵·통계. 프로토타입과 같은 마크업에
 // 통계 기준 줄(지역 · 모드 · 티어)을 더했고, 상대법·궁합은 OWC 링크 대신 이 자리에서 나무위키 본문을 펼칩니다.
+// 상대가 없을 때(시작 픽)는 자주 나오는 상대로 게임 플랜과 상대 목록을 채웁니다.
 import { ctx } from '../ctx.ts';
 import { CL, MU_L, ROLE, SY_L, W_LABEL, f1, fmt, josa } from '../core/ko.ts';
-import { pairVal, rate, sideRecs } from '../core/score.ts';
+import { likelyTeam, pairVal, rate, sideRecs } from '../core/score.ts';
 import { ensureText, textOf, textStatus } from '../data/texts.ts';
-import type { Eval, HeroId, MapStat, WeightKey } from '../types.ts';
+import type { Eval, HeroId, MapStat, PairDetail, WeightKey } from '../types.ts';
 import { pairHTML } from './body.ts';
-import { $, esc, lastName, names, nm, tierB } from './dom.ts';
+import { $, esc, fieldPlace, lastName, names, nm, tierB } from './dom.ts';
 import { statsBasis } from './stamp.ts';
 
 const OWC = 'https://scarf005.github.io/owc/';
@@ -80,6 +81,17 @@ function idle(fn: () => void): void {
   else setTimeout(fn, 200);
 }
 
+/** 상대 목록 한 줄: 상성 칩, 두 문서의 평가, 상대법 읽기. pre = 작은 글씨 앞에 붙일 것 (이스케이프된 마크업) */
+function muRow(c: HeroId, e: PairDetail, pre = ''): string {
+  const { d } = ctx;
+  const x = rate(d, c, e.id, 'mu');
+  const y = rate(d, e.id, c, 'mu');
+  const lab = e.mirror ? '미러전' : e.v === null ? '평가 없음' : MU_L(e.v);
+  const cls = e.mirror || e.v === null ? 'z0' : CL(e.v);
+  const src = e.mirror ? '같은 영웅끼리의 대결' : `${nm(c)} 문서: ${x === null ? '평가 없음' : MU_L(x)} · ${nm(e.id)} 문서: ${y === null ? '평가 없음' : nm(e.id) + ' ' + MU_L(y)}`;
+  return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${pre}${src}</small></span>${readHTML('mu', c, e.id)}</li>`;
+}
+
 function planHTML(f: Eval): string {
   const { S, d, visible } = ctx;
   const c = f.id;
@@ -97,7 +109,19 @@ function planHTML(f: Eval): string {
     .sort((a, b) => b.v! - a.v!)
     .map(a => a.id);
   const sour = det.allies.filter(a => a.v !== null && a.v <= -1).map(a => a.id);
-  if (!S.enemies.some(Boolean)) li.push('상대 조합을 넣으면 노릴 대상과 조심할 대상, 상대별 대처법이 채워집니다.');
+  if (ctx.field) {
+    // 시작 픽: 상대 대신 자주 나오는 한 팀(탱1·딜2·힐2) 기준
+    li.push(
+      `<b>시작 픽</b> 상대 픽을 모를 때의 추천이에요. ${esc(fieldPlace().at)} 자주 나오는 영웅을 상대로 가정해 상성을 냈어요. 상대가 보이면 상대 팀 슬롯에 넣어 다시 확인하세요.`,
+    );
+    const likely = likelyTeam(d, ctx.field)
+      .filter(x => x.id !== c)
+      .map(x => ({ id: x.id, v: pairVal(d, c, x.id, 'mu', true) }));
+    const lg = likely.filter(x => x.v !== null && x.v >= 1).sort((a, b) => b.v! - a.v!);
+    const lb = likely.filter(x => x.v !== null && x.v <= -1).sort((a, b) => a.v! - b.v!);
+    if (lg.length) li.push(`<b>자주 나오는 상대 중 노릴 대상</b> ${names(lg.map(x => x.id))}.`);
+    if (lb.length) li.push(`<b>자주 나오는 상대 중 조심할 대상</b> ${lb.map(x => `${nm(x.id)} (${MU_L(x.v!)})`).join(', ')}. 아래에서 상대법을 먼저 읽어 두세요.`);
+  } else if (!S.enemies.some(Boolean)) li.push('상대 조합을 넣으면 노릴 대상과 조심할 대상, 상대별 대처법이 채워집니다.');
   if (good.length) li.push(`<b>노릴 대상</b> ${names(good)}. ${esc(h.name)} 쪽이 상성상 유리하니 교전을 이 영웅들 쪽으로 걸어 이득을 챙기세요.`);
   for (const e of bad) {
     const helpers = S.allies
@@ -142,7 +166,10 @@ function breakdownHTML(f: Eval): string {
   const det = f.det;
   const h = d.by[f.id];
   const raw: Record<WeightKey, () => string> = {
-    counter: () => `상대 ${det.cN}명 평균 ${fmt(det.cMean!)} (−2~+2)${det.enemies.some(e => e.mirror) ? ', 미러 제외' : ''}`,
+    counter: () =>
+      det.exp
+        ? `예상: 자주 나오는 상대 기준 평균 ${fmt(det.cMean!)} (−2~+2)`
+        : `상대 ${det.cN}명 평균 ${fmt(det.cMean!)} (−2~+2)${det.enemies.some(e => e.mirror) ? ', 미러 제외' : ''}`,
     meta: () => (det.st ? `이 맵 메타 점수 ${f1(det.st[2])} · 시즌 ${f1(h.meta)}` : `시즌 메타 점수 ${f1(h.meta)}`),
     map: () => `맵 적합도 ${Math.round(det.st![3])}${det.rec ? ' · 나무위키 추천 가산' : ''}`,
     syn: () => `아군 ${det.sN}명 평균 ${fmt(det.sMean!)} (−2~+2)`,
@@ -183,18 +210,17 @@ export function renderPanel(f: Eval | null): void {
   const det = f.det;
   const m = d.mapBy[S.map];
   const ens = [...det.enemies].sort((a, b) => (a.v ?? 9) - (b.v ?? 9));
+  // 시작 픽: 상대 대신 자주 나오는 한 팀. 줄마다 픽률을 붙이고 똑같이 위험한 상대부터
+  const likely = !ens.length && ctx.field ? likelyTeam(d, ctx.field) : [];
+  const lrows = likely
+    .map(x => ({ id: x.id, v: x.id === c ? null : pairVal(d, c, x.id, 'mu', true), mirror: x.id === c || undefined, pick: x.pick }))
+    .sort((a, b) => (a.v ?? 9) - (b.v ?? 9));
+  const muTitle = lrows.length ? '자주 나오는 상대 · 상성과 상대법' : '상대별 상성 · 상대법';
   const muHTML = ens.length
-    ? `<ul class="mul">${ens
-        .map(e => {
-          const x = rate(d, c, e.id, 'mu');
-          const y = rate(d, e.id, c, 'mu');
-          const lab = e.mirror ? '미러전' : e.v === null ? '평가 없음' : MU_L(e.v);
-          const cls = e.mirror || e.v === null ? 'z0' : CL(e.v);
-          const src = e.mirror ? '같은 영웅끼리의 대결' : `${nm(c)} 문서: ${x === null ? '평가 없음' : MU_L(x)} · ${nm(e.id)} 문서: ${y === null ? '평가 없음' : nm(e.id) + ' ' + MU_L(y)}`;
-          return `<li><span class="chip ${cls}">${lab}</span><span class="mt"><b>vs ${nm(e.id)}</b><small>${src}</small></span>${readHTML('mu', c, e.id)}</li>`;
-        })
-        .join('')}</ul><p class="fine" style="margin:8px 0 0">위험한 상대부터 정렬했어요. 상대법 읽기를 누르면 두 영웅의 나무위키 문서 서술을 바로 보여 줍니다.</p>`
-    : '<p class="fine">상대 팀 슬롯에 영웅을 넣으면 상대별 상성과 상대법이 여기에 나옵니다.</p>';
+    ? `<ul class="mul">${ens.map(e => muRow(c, e)).join('')}</ul><p class="fine" style="margin:8px 0 0">위험한 상대부터 정렬했어요. 상대법 읽기를 누르면 두 영웅의 나무위키 문서 서술을 바로 보여 줍니다.</p>`
+    : lrows.length
+      ? `<ul class="mul">${lrows.map(e => muRow(c, e, `픽률 ${f1(e.pick)}% · `)).join('')}</ul><p class="fine" style="margin:8px 0 0">${esc(fieldPlace().name)} 픽률이 높은 영웅을 탱커 1 · 딜러 2 · 지원 2로 골랐어요. 상대 팀 슬롯에 영웅을 넣으면 실제 상대로 바뀝니다.</p>`
+      : '<p class="fine">상대 팀 슬롯에 영웅을 넣으면 상대별 상성과 상대법이 여기에 나옵니다.</p>';
   const syHTML = det.allies.length
     ? `<ul class="mul">${[...det.allies]
         .sort((a, b) => (b.v ?? -9) - (a.v ?? -9))
@@ -231,7 +257,7 @@ export function renderPanel(f: Eval | null): void {
   P.innerHTML = `<header class="ph"><div><p class="lab">운영법 · ${ROLE[h.role]} · 전체 ${f.rank}위</p><h2 class="disp">${esc(h.name)}</h2><div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}</div></div><div class="big">${f.score}<small>점</small></div></header>
     <div class="brk">${breakdownHTML(f)}</div>
     <h3>게임 플랜</h3>${planHTML(f)}
-    <h3>상대별 상성 · 상대법</h3>${muHTML}
+    <h3>${muTitle}</h3>${muHTML}
     <h3>아군과의 호흡</h3>${syHTML}
     <h3>${m ? '맵 · 통계' : '시즌 통계'}</h3>${mapHTML}
     <p class="links"><a href="${esc(h.page)}">나무위키 ${esc(h.name)} 문서</a><a href="${esc(owcUrl)}">OWC 상성표</a><a href="${m ? 'https://www.ow-athena.com/ko/map/' + esc(m.slug) : 'https://www.ow-athena.com/ko'}">OW ATHENA ${m ? esc(m.name) : ''}</a></p>`;

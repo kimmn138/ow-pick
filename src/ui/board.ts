@@ -1,10 +1,11 @@
-// 위쪽 보드: 우리 팀·상대 팀 슬롯, 1위 카드, 밴, '이 조합의 약점'. 프로토타입과 같은 마크업입니다.
+// 위쪽 보드: 우리 팀·상대 팀 슬롯, 1위 카드, 밴, '이 조합의 약점'. 프로토타입과 같은 마크업이고,
+// 상대가 없을 때(시작 픽)는 1위 카드 문구와 '자주 나오는 영웅'이 바뀝니다.
 import { ctx } from '../ctx.ts';
-import { CL, MU_L, ROLE, SY_L, fmt } from '../core/ko.ts';
-import { pairVal, weakList } from '../core/score.ts';
+import { CL, MU_L, ROLE, SY_L, f1, fmt } from '../core/ko.ts';
+import { likelyTeam, pairVal, weakList } from '../core/score.ts';
 import { SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Eval, HeroId, Role } from '../types.ts';
-import { $, $$, chipsHTML, esc, icon, nm, tierB } from './dom.ts';
+import { $, $$, chipsHTML, esc, fieldPlace, icon, nm, tierB } from './dom.ts';
 
 function slotHTML(team: 'allies' | 'enemies', i: number, id: HeroId | null, role: Role, f: Eval | null): string {
   const d = ctx.d;
@@ -24,11 +25,11 @@ function slotHTML(team: 'allies' | 'enemies', i: number, id: HeroId | null, role
 }
 
 function focusHTML(f: Eval | null): string {
-  const { S, d, visible } = ctx;
+  const { S, d, visible, field } = ctx;
   if (!f) return `<p class="lab">추천 픽 · ${ROLE[S.role]}</p><p class="empty" style="margin:8px 0 0">조건에 맞는 영웅이 없습니다. 밴 목록이나 주력 영웅 필터를 확인하세요.</p>`;
   const h = d.by[f.id];
   const st = f.det.st;
-  const lab = f === visible[0] ? `추천 1위 · ${ROLE[S.role]}` : `선택한 픽 · 전체 ${f.rank}위`;
+  const lab = f === visible[0] ? `${field ? '시작 픽 1위' : '추천 1위'} · ${ROLE[S.role]}` : `선택한 픽 · 전체 ${f.rank}위`;
   const nexts = visible
     .filter(r => r !== f)
     .slice(0, 2)
@@ -38,11 +39,16 @@ function focusHTML(f: Eval | null): string {
     <div class="fh"><h2 class="disp fname">${esc(h.name)}</h2><p class="fs"><b>${f.score}</b><small>점</small></p></div>
     <div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}${chipsHTML(f, 3)}</div>
     ${nexts ? `<p class="next">${f === visible[0] ? '다음 후보' : '다른 후보'} ${nexts}</p>` : ''}
+    ${field ? `<p class="next">상대를 넣기 전이라 ${esc(fieldPlace().at)} 자주 나오는 영웅을 상대로 가정했어요.</p>` : ''}
     <button class="btn fbtn" id="goPanel">${esc(h.name)} 운영법 보기</button>`;
 }
 
 function weakHTML(): string {
-  const { S, d } = ctx;
+  const { S, d, field } = ctx;
+  // 시작 픽: 상대 대신 이 맵(맵을 고르지 않으면 시즌)에서 자주 나오는 한 팀
+  const team = field ? likelyTeam(d, field) : [];
+  if (team.length)
+    return `<span class="lab">자주 나오는 영웅 · ${esc(fieldPlace().name)} 픽률</span>${team.map(x => `<span class="wk">${icon(d.by[x.id].role)}${nm(x.id)}<em class="pr">${f1(x.pick)}%</em></span>`).join('')}`;
   const en = S.enemies.filter(Boolean);
   if (en.length < 2) return '<span class="lab">이 조합의 약점</span><p class="wn">상대를 2명 이상 넣으면 역할과 상관없이 상성 좋은 영웅을 보여줘요.</p>';
   const list = weakList(d, S);
