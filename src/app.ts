@@ -5,7 +5,7 @@ import { ROLE, josa } from './core/ko.ts';
 import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
 import { applyPlan, clearTeams, planHero } from './core/quick.ts';
-import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
+import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, noMate, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { winPrep } from './core/win.ts';
 import { loadStats } from './data/load.ts';
@@ -242,12 +242,16 @@ export function bindEvents(): void {
       return;
     }
     if (ds.party) {
+      // 파티원 표시를 켜고 끔. 끄면 그 파티원의 주력 영웅도 지움(PLAN 25장, 되돌리기로 살릴 수 있음)
       const i = +ds.party;
+      const lost = ctx.S.party.includes(i) ? ctx.S.mates[i].pool.length : 0;
       mutate(() => {
         const S = ctx.S;
         S.party = S.party.includes(i) ? S.party.filter(x => x !== i) : normParty([...S.party, i]);
+        S.mates[i] = noMate();
       }, true);
       refocus(`[data-party="${i}"]`);
+      if (lost) toast(`파티원 표시를 풀어서 그 파티원의 주력 영웅 ${lost}명도 지웠어요. 되돌리기로 살릴 수 있어요`, 4500);
       return;
     }
     if (ds.combo) {
@@ -348,6 +352,18 @@ export function bindEvents(): void {
         ctx.S.pool = ctx.S.pool.includes(id) ? ctx.S.pool.filter(x => x !== id) : [...ctx.S.pool, id];
       }, true);
       refocus(`[data-star="${id}"]`);
+      return;
+    }
+    if (ds.mstar) {
+      // 파티원 순위의 별: 그 파티원의 주력 영웅 (PLAN 25장)
+      const id = ds.mstar;
+      const slot = +ds.slot!;
+      if (!ctx.S.party.includes(slot)) return;
+      mutate(() => {
+        const m = ctx.S.mates[slot];
+        m.pool = m.pool.includes(id) ? m.pool.filter(x => x !== id) : [...m.pool, id];
+      }, true);
+      refocus(`[data-mstar="${id}"]`);
       return;
     }
     if (ds.hero) {
@@ -452,6 +468,15 @@ export function bindEvents(): void {
     mutate(() => {
       ctx.S.poolOnly = v;
       ctx.S.sel = null;
+    }, true);
+  });
+  // '혼자 바꿀 때'에서 고른 파티원의 '주력 영웅만' (PLAN 25장)
+  $('#mateOnly').addEventListener('change', e => {
+    const v = (e.target as HTMLInputElement).checked;
+    const slot = ctx.soloTab;
+    if (slot === null || !ctx.S.party.includes(slot)) return;
+    mutate(() => {
+      ctx.S.mates[slot].only = v;
     }, true);
   });
   $('#wbox').addEventListener('input', e => {

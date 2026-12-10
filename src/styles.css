@@ -229,6 +229,7 @@ img.mart{object-fit:cover}
 .sseg button{min-width:0}
 .sseg button span{overflow:hidden;text-overflow:ellipsis}
 .solo .fine{margin:8px 0 10px;font-size:13px}
+.solo .chk{margin:-8px 0 6px}
 /* 2·3인큐 조합 추천 (추천 목록 맨 위) */
 .cbox h3{font-size:18px;margin:2px 0 10px}
 .cmbs{list-style:none;margin:0;padding:0;display:grid;gap:8px}

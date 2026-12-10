@@ -3,18 +3,18 @@
 import { ctx } from '../ctx.ts';
 import { type BanRec, banRecs } from '../core/ban.ts';
 import { MU_L, f1, fmt } from '../core/ko.ts';
-import { MAX_BANS } from '../core/state.ts';
+import { MAX_BANS, ourPools } from '../core/state.ts';
 import type { GameData, HeroId } from '../types.ts';
 import { avatar } from './art.ts';
 import { $, esc, nm } from './dom.ts';
 
 let memo: { d: GameData; key: string; recs: BanRec[] } | null = null;
 
-/** 밴 추천. me = 내 카드의 영웅. 데이터와 입력(맵 · 밴 · 두 팀 · 역할 · 주력 영웅 · 나)이 지난번과 같으면 다시 계산하지 않음
- *  (가중치 막대를 끄는 동안처럼 다시 그리기가 잦을 때) */
+/** 밴 추천. me = 내 카드의 영웅. 데이터와 입력(맵 · 밴 · 두 팀 · 역할 · 나와 파티원의 주력 영웅 · 나)이 지난번과 같으면
+ *  다시 계산하지 않음 (가중치 막대를 끄는 동안처럼 다시 그리기가 잦을 때) */
 export function adviseBans(me: HeroId | null): BanRec[] {
   const { d, S } = ctx;
-  const key = JSON.stringify([S.map, S.bans, S.enemies, S.allies, S.role, S.pool, me]);
+  const key = JSON.stringify([S.map, S.bans, S.enemies, S.allies, S.role, ourPools(S), me]);
   if (memo?.d === d && memo.key === key) return memo.recs;
   const recs = banRecs(d, S, me);
   memo = { d, key, recs };
@@ -63,7 +63,7 @@ export function renderBanRecs(): void {
         r =>
           `<button class="brb" type="button" data-ban-rec="${r.id}" aria-label="${esc(banLabel(r))}">${avatar(r.id, 's')}<span class="bt"><b>${nm(r.id)}<em>${fmt(r.gain)}%p</em></b><small>${esc(banWhy(r))}</small></span></button>`,
       )
-      .join('') + `<p class="brn">밴하면 오르는 예상 승률${focus ? ` · 내 픽 ${nm(focus.id)} 기준` : ''}${S.pool.length ? ' · 주력 영웅 빼고' : ''}</p>`;
+      .join('') + `<p class="brn">밴하면 오르는 예상 승률${focus ? ` · 내 픽 ${nm(focus.id)} 기준` : ''}${ourPools(S).length ? ' · 주력 영웅 빼고' : ''}</p>`;
 }
 
 /** 작은 창 밴 줄의 추천: 초상화와 오르는 폭. 이름과 까닭은 마우스를 올리면 (화면 읽기 프로그램은 이름으로) */

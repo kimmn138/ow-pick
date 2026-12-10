@@ -64,7 +64,7 @@
     <section class="rk" id="rk" aria-labelledby="lTitle" hidden>
       <div class="rkh">
         <h2 class="disp" id="lTitle">추천 순위</h2>
-        <label class="chk"><input type="checkbox" id="poolOnly"> 주력 영웅만</label>
+        <label class="chk"><input type="checkbox" id="poolOnly"> <span id="poolLab">주력 영웅만</span></label>
         <button class="pkx" id="rkX" type="button" aria-label="추천 목록 닫기">×</button>
       </div>
       <div class="rkb" id="rkb">
@@ -73,16 +73,17 @@
           <ol class="cmbs" id="cList"></ol>
           <p class="fine" id="cBase" hidden></p>
           <p class="fine" id="cSwap" hidden>같은 역할인 두 사람은 영웅을 서로 바꿔 맡아도 점수가 같아요.</p>
-          <p class="fine">점수는 파티원 점수의 평균이에요. 파티원은 그 슬롯 역할 영웅 중에서 고르고, 주력 영웅 필터는 나에게만 적용돼요.</p>
+          <p class="fine">점수는 파티원 점수의 평균이에요. 파티원은 그 슬롯 역할 영웅 중에서 고르고, '주력 영웅만'을 켠 사람은 자기 주력 영웅(파티원은 지금 영웅도) 중에서 골라요. 파티원의 주력 영웅은 아래 '혼자 바꿀 때'에서 그 파티원을 골라 별로 정해요.</p>
         </section>
         <div class="solo" id="solo" hidden>
           <h3 class="disp sub" id="rTitle">혼자 바꿀 때</h3>
           <div class="seg sseg" id="soloSeg" role="group" aria-labelledby="rTitle"></div>
           <p class="fine" id="soloNote"></p>
+          <label class="chk" id="mateOnlyBox" hidden><input type="checkbox" id="mateOnly"> 이 파티원은 주력 영웅만</label>
         </div>
         <ol class="rank" id="rank"></ol>
         <button class="btn more" id="more" hidden>전체 보기</button>
-        <p class="fine">별을 누르면 주력 영웅으로 저장됩니다. 이 브라우저에만 저장돼요.</p>
+        <p class="fine">별을 누르면 주력 영웅으로 저장됩니다. 파티원 순위의 별은 그 파티원의 주력 영웅이에요. 이 브라우저에만 저장돼요.</p>
       </div>
     </section>
   </section>

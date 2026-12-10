@@ -106,10 +106,10 @@ function partyHTML(): string {
 }
 
 /** 파티원마다 혼자 바꿀 때 1위 (PLAN 21장): 지금 영웅보다 점수가 높으면 그 영웅과 오르는 점수, 아니면 그대로.
- *  누르면 추천 목록을 그 파티원의 순위로 엶 */
+ *  그 파티원이 '주력 영웅만'을 켰으면 주력 영웅 중 1위(25장). 누르면 추천 목록을 그 파티원의 순위로 엶 */
 function soloHTML(): string {
   const items = ctx.solos.flatMap(x => {
-    const best = x.ranking[0];
+    const best = x.visible[0];
     if (!best) return [];
     const role = ROLE[x.role];
     const cur = x.ranking.find(r => r.id === x.cur);
