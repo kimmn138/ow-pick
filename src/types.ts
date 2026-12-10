@@ -179,39 +179,6 @@ export interface Mate {
   only: boolean;
 }
 
-/** 경기 결과 */
-export type GameResult = 'win' | 'loss' | 'draw';
-
-/** 기록한 경기 하나 (PLAN 26장). localStorage 'owpick.games.v1'에 화면 상태와 따로 저장 */
-export interface Game {
-  /** 기록마다 다른 값. 가져오기에서 이미 있는 기록인지 볼 때 씀 */
-  id: string;
-  /** 기록한 시각 (ms) */
-  at: number;
-  res: GameResult;
-  /** '' = 맵 없음 */
-  map: MapId;
-  /** 공수. 맵이 없거나 공수 구분 없는 맵이면 null */
-  side: Side | null;
-  /** 내 역할 */
-  role: Role;
-  /** 내 영웅. null = 고르지 않음 */
-  me: HeroId | null;
-  /** 우리 팀 4칸 (State.allies와 같은 순서: 내 역할 한 칸을 뺀 탱 · 딜 · 딜 · 지 · 지) */
-  allies: (HeroId | null)[];
-  /** 상대 팀 5칸 */
-  enemies: (HeroId | null)[];
-  bans: HeroId[];
-  /** 파티원의 우리 팀 슬롯 번호 */
-  party: number[];
-  /** 기록할 때 계산한 예상 승률(%, 반올림하지 않은 값). 계산할 수 없었으면 null */
-  wc: number | null;
-  /** 예상 승률에 쓴 통계의 티어 */
-  tiers: RankTier[];
-  /** 통계의 시즌 이름 (meta.json의 athena.season). 예: 'S5 Mid' */
-  season: string;
-}
-
 /** 점수 계산에 쓰는 데이터와 색인 */
 export interface GameData {
   heroes: Hero[];
