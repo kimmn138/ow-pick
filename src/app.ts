@@ -4,6 +4,7 @@ import { type Team, ctx } from './ctx.ts';
 import { ROLE, josa } from './core/ko.ts';
 import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
+import { clearTeams } from './core/quick.ts';
 import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { winPrep } from './core/win.ts';
@@ -393,10 +394,7 @@ export function bindEvents(): void {
         break;
       case 'clr':
         mutate(() => {
-          ctx.S.enemies = [null, null, null, null, null];
-          ctx.S.allies = [null, null, null, null];
-          ctx.S.bans = [];
-          ctx.S.sel = null;
+          clearTeams(ctx.S);
           ctx.bench = [];
         });
         break;

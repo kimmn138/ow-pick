@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlan, newMatch, planHero } from '../src/core/quick.ts';
+import { applyPlan, clearTeams, newMatch, planHero, teamsEmpty } from '../src/core/quick.ts';
 import { indexData } from '../src/core/score.ts';
 import { EXAMPLE, MAX_BANS } from '../src/core/state.ts';
 import type { Hero, MapRec, State } from '../src/types.ts';
@@ -64,6 +64,26 @@ describe('applyPlan', () => {
     const before = structuredClone(s);
     expect(applyPlan(s, planHero(s, d, 'enemies', 'zarya'), 'zarya')).toBe(false);
     expect(s).toEqual(before);
+  });
+});
+
+describe('clearTeams (전체 비우기)', () => {
+  it('두 팀 · 밴 · 고른 영웅만 비우고 맵 · 공수와 나머지는 그대로', () => {
+    const s = example({ side: 'def', sel: 'cassidy', pool: ['genji'], tiers: ['Gold'], party: [1] });
+    expect(teamsEmpty(s)).toBe(false);
+    clearTeams(s);
+    expect(s).toEqual({
+      ...example({ side: 'def', pool: ['genji'], tiers: ['Gold'], party: [1] }),
+      allies: [null, null, null, null],
+      enemies: [null, null, null, null, null],
+      bans: [],
+      sel: null,
+    });
+    expect(teamsEmpty(s)).toBe(true);
+  });
+
+  it('밴만 남아 있어도 비지 않은 것', () => {
+    expect(teamsEmpty(example({ allies: [null, null, null, null], enemies: [null, null, null, null, null] }))).toBe(false);
   });
 });
 

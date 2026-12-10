@@ -60,12 +60,20 @@ export function applyPlan(s: State, plan: Plan, id: HeroId, slot?: number): bool
   }
 }
 
-/** 새 경기: 맵 · 두 팀 · 밴 · 고른 영웅을 비우고 공수는 공격으로. 내 역할 · 티어 · 가중치 · 주력 영웅 · 파티 표시는 그대로 */
-export function newMatch(s: State): void {
-  s.map = '';
-  s.side = 'atk';
+/** 전체 비우기: 두 팀 · 밴 · 고른 영웅을 비움. 맵 · 공수는 그대로 (이 탭의 '모두 비우기'와 작은 창의 '전체 비우기') */
+export function clearTeams(s: State): void {
   s.allies = [null, null, null, null];
   s.enemies = [null, null, null, null, null];
   s.bans = [];
   s.sel = null;
+}
+
+/** 두 팀과 밴이 모두 비었는지 */
+export const teamsEmpty = (s: State) => !s.allies.some(Boolean) && !s.enemies.some(Boolean) && !s.bans.length;
+
+/** 새 경기: 전체 비우기에 더해 맵도 비우고 공수는 공격으로. 내 역할 · 티어 · 가중치 · 주력 영웅 · 파티 표시는 그대로 */
+export function newMatch(s: State): void {
+  clearTeams(s);
+  s.map = '';
+  s.side = 'atk';
 }

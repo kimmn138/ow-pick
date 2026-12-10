@@ -5,7 +5,7 @@
 // 게임 화면을 읽거나 게임에 입력을 보내는 일은 하지 않습니다. 영웅은 사람이 칩니다.
 import { ctx } from '../ctx.ts';
 import { ROLE, josa } from '../core/ko.ts';
-import { type Plan, type QuickTarget, type QuickTeam, applyPlan, newMatch, planHero } from '../core/quick.ts';
+import { type Plan, type QuickTarget, type QuickTeam, applyPlan, clearTeams, newMatch, planHero, teamsEmpty } from '../core/quick.ts';
 import { fold, heroNames, search } from '../core/search.ts';
 import { SLOT_ROLES } from '../core/state.ts';
 import { tierLabel } from '../core/stats.ts';
@@ -32,9 +32,17 @@ type Cand =
   | { kind: 'map'; id: MapId }
   | { kind: 'side'; side: Side }
   | { kind: 'role'; role: Role }
+  | { kind: 'clear' }
   | { kind: 'new' };
 
-type Entry = { names: readonly string[] } & ({ kind: 'hero'; id: HeroId } | { kind: 'map'; id: MapId } | { kind: 'side'; side: Side } | { kind: 'role'; role: Role } | { kind: 'new' });
+type Entry = { names: readonly string[] } & (
+  | { kind: 'hero'; id: HeroId }
+  | { kind: 'map'; id: MapId }
+  | { kind: 'side'; side: Side }
+  | { kind: 'role'; role: Role }
+  | { kind: 'clear' }
+  | { kind: 'new' }
+);
 
 interface Quick {
   win: Window;
@@ -182,7 +190,7 @@ const SKELETON = `
   <ol id="qR"></ol>
 </section>
 <footer class="qft">
-  <button class="btn" type="button" data-q="undo">되돌리기</button><button class="btn" type="button" data-q="new">새 경기</button>
+  <button class="btn" type="button" data-q="undo">되돌리기</button><button class="btn" type="button" data-q="clear" title="두 팀과 밴을 비워요. 맵은 그대로예요">전체 비우기</button><button class="btn" type="button" data-q="new" title="맵까지 모두 비워요">새 경기</button>
   <p class="fine">Enter 넣기 · ↑↓ 고르기 · Esc 지우기 · Ctrl+Z 되돌리기</p>
 </footer>`;
 
@@ -199,7 +207,7 @@ function focusInput(): void {
 let entriesFor: GameData | null = null;
 let entries: Entry[] = [];
 
-/** 찾을 것: 영웅(시즌 픽률 순), 맵, 명령(공수 · 내 역할 · 새 경기). 점수가 같으면 이 순서 */
+/** 찾을 것: 영웅(시즌 픽률 순), 맵, 명령(공수 · 내 역할 · 전체 비우기 · 새 경기). 점수가 같으면 이 순서 */
 function entriesOf(d: GameData): Entry[] {
   if (entriesFor === d) return entries;
   entriesFor = d;
@@ -211,6 +219,7 @@ function entriesOf(d: GameData): Entry[] {
     { kind: 'role', role: 'tank', names: ['탱커'] },
     { kind: 'role', role: 'damage', names: ['딜러'] },
     { kind: 'role', role: 'support', names: ['지원', '힐러'] },
+    { kind: 'clear', names: ['전체 비우기', '모두 비우기'] },
     { kind: 'new', names: ['새 경기', '초기화'] },
   ];
   return entries;
@@ -225,7 +234,7 @@ function refreshCands(): void {
     if (e.kind === 'map') return { kind: 'map', id: e.id };
     if (e.kind === 'side') return { kind: 'side', side: e.side };
     if (e.kind === 'role') return { kind: 'role', role: e.role };
-    return { kind: 'new' };
+    return { kind: e.kind };
   });
   q.hi = Math.min(q.hi, Math.max(0, q.cands.length - 1));
   paintCands();
@@ -269,6 +278,9 @@ function candHTML(c: Cand, i: number, on: boolean): string {
     }
     case 'role':
       body = `${icon(c.role)}<b>${ROLE[c.role]}</b><span class="qa">내 역할</span>`;
+      break;
+    case 'clear':
+      body = `<span class="qk">×</span><b>전체 비우기</b><span class="qa">두 팀 · 밴 비우기, 맵은 그대로</span>`;
       break;
     case 'new':
       body = `<span class="qk">↺</span><b>새 경기</b><span class="qa">맵 · 팀 · 밴 비우기</span>`;
@@ -374,6 +386,7 @@ function onClick(e: MouseEvent): void {
     });
   } else if (ds.qpick) x.act.select(ds.qpick);
   else if (ds.q === 'undo') say(x.act.undo() ? '되돌렸어요' : '되돌릴 것이 없어요');
+  else if (ds.q === 'clear') run({ kind: 'clear' });
   else if (ds.q === 'new') run({ kind: 'new' });
   if (q === x && !x.win.closed) focusInput();
 }
@@ -483,6 +496,12 @@ function run(c: Cand): void {
       input.value = '';
       x.cands = [];
       return setRole(c.role);
+    case 'clear':
+      if (teamsEmpty(S)) return done('비울 영웅이 없어요');
+      return done('전체 비우기: 두 팀 · 밴을 비웠어요. 맵은 그대로예요', () => {
+        clearTeams(S);
+        ctx.bench = [];
+      });
     case 'new':
       return done('새 경기: 맵 · 팀 · 밴을 비웠어요', () => {
         newMatch(S);
