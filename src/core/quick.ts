@@ -1,7 +1,9 @@
 // 작은 창의 빠른 입력 규칙 (PLAN 20장). 영웅을 넣을 곳(상대 팀 · 우리 팀 · 밴)만 정하면 칸은 영웅 역할로 정합니다.
 // 같은 역할 칸이 다 찼으면: 칸이 하나(탱커)면 그 칸의 영웅과 바꾸고, 둘(딜러 · 지원)이면 누구와 바꿀지 고르게 합니다.
 // 경기 중에 상대가 영웅을 바꿨을 때 새 영웅만 치면 되게 하려는 것입니다.
-import type { GameData, HeroId, Role, State } from '../types.ts';
+// 휴대폰 빠른 입력(PLAN 27장)은 같은 규칙을 초상화 판으로 씁니다: 영웅을 누르면 넣고, 이미 넣은 영웅을 다시 누르면 뺍니다.
+import type { GameData, HeroId, MapId, Role, State } from '../types.ts';
+import { likelyEnemies } from './score.ts';
 import { MAX_BANS, SLOT_ROLES, allyRoles } from './state.ts';
 
 export type QuickTeam = 'enemies' | 'allies';
@@ -58,6 +60,46 @@ export function applyPlan(s: State, plan: Plan, id: HeroId, slot?: number): bool
     default:
       return false;
   }
+}
+
+/** 휴대폰 판에서 영웅을 누를 때 (PLAN 27장): 넣을 곳에 이미 있으면 뺌(밴이면 밴을 풂), 아니면 planHero와 같음 */
+export type Tap = Plan | { kind: 'remove'; team: QuickTeam; slot: number } | { kind: 'unban' };
+
+export function tapHero(s: State, d: GameData, target: QuickTarget, id: HeroId): Tap {
+  if (target === 'bans') return s.bans.includes(id) ? { kind: 'unban' } : planHero(s, d, target, id);
+  const slot = s[target].indexOf(id);
+  return slot >= 0 ? { kind: 'remove', team: target, slot } : planHero(s, d, target, id);
+}
+
+/** tapHero대로 상태를 바꿈. 빼기 · 밴 풀기 말고는 applyPlan과 같음. 바꿨으면 true */
+export function applyTap(s: State, tap: Tap, id: HeroId, slot?: number): boolean {
+  if (tap.kind === 'remove') {
+    if (s[tap.team][tap.slot] !== id) return false;
+    s[tap.team][tap.slot] = null;
+    return true;
+  }
+  if (tap.kind === 'unban') {
+    const n = s.bans.length;
+    s.bans = s.bans.filter(b => b !== id);
+    return s.bans.length < n;
+  }
+  return applyPlan(s, tap, id, slot);
+}
+
+const BOARD_ROLES: readonly Role[] = ['tank', 'damage', 'support'];
+
+/** 휴대폰 판의 초상화 순서 (PLAN 27장): 역할(탱커 · 딜러 · 지원)마다 자주 나오는 영웅부터.
+ *  픽률은 시작 픽의 예상 상대(likelyEnemies)와 같음: 맵을 고르면 그 맵 픽률, 맵이 없거나 그 역할의 맵 통계가 없으면 시즌 픽률.
+ *  같으면 d.heroes 순서. 밴된 영웅도 넣음(판에서 밴을 풀 수 있게, 밴할 때마다 자리가 바뀌지 않게) */
+export function boardOrder(d: GameData, map: MapId): { role: Role; ids: HeroId[] }[] {
+  const field = likelyEnemies(d, map, []);
+  return BOARD_ROLES.map(role => ({
+    role,
+    ids: field
+      .filter(x => d.by[x.id].role === role)
+      .sort((a, b) => b.pick - a.pick)
+      .map(x => x.id),
+  }));
 }
 
 /** 전체 비우기: 두 팀 · 밴 · 고른 영웅을 비움. 맵 · 공수는 그대로 (이 탭의 '모두 비우기'와 작은 창의 '전체 비우기') */
