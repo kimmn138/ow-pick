@@ -12,7 +12,7 @@ import { dropLastKey, toHangul } from '../core/hangul.ts';
 import { ROLE, josa } from '../core/ko.ts';
 import { type Plan, type QuickTarget, type QuickTeam, applyPlan, clearTeams, newMatch, planHero, teamsEmpty } from '../core/quick.ts';
 import { fold, heroNames, search } from '../core/search.ts';
-import { SLOT_ROLES } from '../core/state.ts';
+import { MAX_BANS, SLOT_ROLES } from '../core/state.ts';
 import { tierLabel } from '../core/stats.ts';
 import type { GameData, GameResult, HeroId, MapId, Role, Side } from '../types.ts';
 import { avatar, installImageFallback } from './art.ts';
@@ -54,8 +54,8 @@ type Entry = { names: readonly string[] } & (
   | { kind: 'res'; res: GameResult }
 );
 
-/** 되돌리기 뒤 알림. 경기 기록 쪽은 되돌리기가 남긴 문구 */
-const undoNote = (r: Undone) => (r === 'game' || r === 'fail' ? ctx.games.msg : r ? '되돌렸어요' : '되돌릴 것이 없어요');
+/** 되돌리기 뒤 알림. 경기 기록 쪽은 되돌리기가 남긴 문구 (휴대폰 빠른 입력도 씀) */
+export const undoNote = (r: Undone) => (r === 'game' || r === 'fail' ? ctx.games.msg : r ? '되돌렸어요' : '되돌릴 것이 없어요');
 
 interface Quick {
   win: Window;
@@ -83,7 +83,31 @@ const MAX_CANDS = 6;
 /** 추천은 몇 명까지 */
 const MAX_RECS = 5;
 
-const TEAM: Record<QuickTeam, string> = { enemies: '상대', allies: '우리' };
+export const TEAM: Record<QuickTeam, string> = { enemies: '상대', allies: '우리' };
+
+/** 영웅 하나를 넣은 뒤나 넣지 못할 때의 알림 (작은 창과 휴대폰 빠른 입력, PLAN 27장).
+ *  how = 내 역할을 바꾸는 법: 'type' 작은 창(역할 이름을 침), 'tap' 휴대폰(역할 버튼을 누름) */
+export function heroNote(p: Plan, id: HeroId, target: QuickTarget, how: 'type' | 'tap' = 'type'): string {
+  const { d } = ctx;
+  const h = d.by[id];
+  const r = ROLE[h.role];
+  switch (p.kind) {
+    case 'no':
+      return {
+        banned: `${h.name}${josa(h.name, '은', '는')} 밴된 영웅이에요`,
+        dup: `${h.name}${josa(h.name, '은', '는')} 이미 ${target === 'allies' ? '우리' : '상대'} 팀에 있어요`,
+        me: `우리 팀 ${r} 자리는 나예요. 내 역할을 바꾸려면 ${how === 'tap' ? '위에서 ' : ''}'${r}'${josa(r, '을', '를')} ${how === 'tap' ? '누르세요' : '치세요'}`,
+        banDup: `${h.name}${josa(h.name, '은', '는')} 이미 밴했어요`,
+        banFull: `밴은 ${MAX_BANS}명까지예요`,
+      }[p.why];
+    case 'ban':
+      return `${h.name}${josa(h.name, '을', '를')} 밴했어요`;
+    case 'put':
+      return p.out ? `${TEAM[p.team]} ${r}: ${d.by[p.out].name} → ${h.name}` : `${h.name}${josa(h.name, '을', '를')} ${TEAM[p.team]} 팀 ${r}에 넣었어요`;
+    case 'choose':
+      return `${TEAM[p.team]} ${r} 칸이 다 찼어요. ${h.name}${josa(h.name, '을', '를')} 누구 대신 넣을까요?`;
+  }
+}
 
 interface DocPip {
   requestWindow(o?: { width?: number; height?: number }): Promise<Window>;
@@ -337,9 +361,8 @@ function paintCands(): void {
   let html = '';
   if (q.pending) {
     const p = q.pending;
-    const role = ROLE[ctx.d.by[p.id].role];
     html =
-      `<p class="qch">${TEAM[p.team]} ${role} 칸이 다 찼어요. ${nm(p.id)}${josa(ctx.d.by[p.id].name, '을', '를')} 누구 대신 넣을까요?</p>` +
+      `<p class="qch">${esc(heroNote({ kind: 'choose', team: p.team, slots: p.slots }, p.id, p.team))}</p>` +
       p.slots
         .map((s, i) => {
           const id = ctx.S[p.team][s]!;
@@ -489,11 +512,11 @@ function commit(i: number): void {
   if (p) {
     const slot = p.slots[i];
     if (slot === undefined) return;
-    const { S, d } = ctx;
+    const { S } = ctx;
     const out = S[p.team][slot]!;
     q.pending = null;
     q.hi = 0;
-    q.msg = `${TEAM[p.team]} ${ROLE[d.by[p.id].role]}: ${d.by[out].name} → ${d.by[p.id].name}`;
+    q.msg = heroNote({ kind: 'put', team: p.team, slot, out }, p.id, p.team);
     q.act.mutate(() => {
       applyPlan(S, { kind: 'choose', team: p.team, slots: p.slots }, p.id, slot);
     });
@@ -518,19 +541,8 @@ function run(c: Cand): void {
   };
   switch (c.kind) {
     case 'hero': {
-      const h = d.by[c.id];
       const p = c.plan;
-      if (p.kind === 'no') {
-        const why = {
-          banned: `${h.name}${josa(h.name, '은', '는')} 밴된 영웅이에요`,
-          dup: `${h.name}${josa(h.name, '은', '는')} 이미 ${x.target === 'allies' ? '우리' : '상대'} 팀에 있어요`,
-          me: `우리 팀 ${ROLE[h.role]} 자리는 나예요. 내 역할을 바꾸려면 '${ROLE[h.role]}'${josa(ROLE[h.role], '을', '를')} 치세요`,
-          banDup: `${h.name}${josa(h.name, '은', '는')} 이미 밴했어요`,
-          banFull: '밴은 6명까지예요',
-        }[p.why];
-        say(why);
-        return;
-      }
+      if (p.kind === 'no') return say(heroNote(p, c.id, x.target));
       if (p.kind === 'choose') {
         input.value = '';
         x.cands = [];
@@ -540,9 +552,7 @@ function run(c: Cand): void {
         renderQuick();
         return;
       }
-      if (p.kind === 'ban') return done(`${h.name}${josa(h.name, '을', '를')} 밴했어요`, () => applyPlan(S, p, c.id));
-      const msg = p.out ? `${TEAM[p.team]} ${ROLE[h.role]}: ${d.by[p.out].name} → ${h.name}` : `${h.name}${josa(h.name, '을', '를')} ${TEAM[p.team]} 팀 ${ROLE[h.role]}에 넣었어요`;
-      return done(msg, () => applyPlan(S, p, c.id));
+      return done(heroNote(p, c.id, x.target), () => applyPlan(S, p, c.id));
     }
     case 'map': {
       const m = d.mapBy[c.id];

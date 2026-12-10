@@ -1,6 +1,7 @@
 // 상태 바꾸기, 다시 그리기, 이벤트 연결. 프로토타입 스크립트의 state·copy·events 부분입니다.
 // 내 카드를 누르면 열리는 추천 목록과 맵 선택 창, 역할을 바꿀 때의 알림은 PLAN 16장입니다.
 // 경기 기록(기록 · 지우기 · 가져오기 · 되돌리기)은 PLAN 26장: 되돌리기 기록에 바꾸기 전 목록을 남겨, 화면 상태와 같은 되돌리기로 되돌립니다.
+// 휴대폰 빠른 입력(PLAN 27장)은 작은 창과 같은 일(QUICK)을 맡기고, 이 탭 안의 화면 전체 창으로 엽니다.
 import { type Team, type Undo, type Undone, ctx } from './ctx.ts';
 import { RESULT, exportGames, makeGame, mergeGames, parseGames, recordNote, whenText } from './core/games.ts';
 import { ROLE, josa } from './core/ko.ts';
@@ -20,6 +21,7 @@ import { closeGames, download, gamesMe, gamesSay, openGames, paintGamesWc, readG
 import { renderList } from './ui/list.ts';
 import { closeMapPicker, openMapPicker } from './ui/mappick.ts';
 import { renderPanel, toggleBody } from './ui/panel.ts';
+import { initPhone, openPhone, phoneOpen, renderPhone } from './ui/phone.ts';
 import { closePicker, openPicker, pickerList } from './ui/picker.ts';
 import { type QuickActions, openQuick, renderQuick } from './ui/quick.ts';
 import { renderStamp } from './ui/stamp.ts';
@@ -98,6 +100,7 @@ export function render(): void {
   renderTierBox();
   $<HTMLButtonElement>('#undo').disabled = !ctx.hist.length;
   renderQuick();
+  renderPhone();
   // 경기 기록 창이 열려 있으면 이번 경기(맵 · 두 팀 · 내 영웅)도. 작은 창에서 바꿀 때
   renderGamesNow();
 }
@@ -251,8 +254,13 @@ function select(id: HeroId): void {
   render();
 }
 
-/** 작은 창(ui/quick.ts)이 이 탭에 맡기는 일 */
+/** 작은 창(ui/quick.ts)과 휴대폰 빠른 입력(ui/phone.ts)이 이 탭에 맡기는 일 */
 const QUICK: QuickActions = { mutate: fn => mutate(fn), undo, setRole, select, record: res => record(res, ctx.focus?.id ?? null) };
+
+/** 데이터를 받고 첫 화면을 그린 뒤 (main.ts): 휴대폰 빠른 입력 준비. 주소가 #quick이면 바로 엶 */
+export function startPhone(): void {
+  initPhone(QUICK);
+}
 
 /** 다시 그리면 버튼이 새로 만들어지므로 키보드 포커스를 같은 버튼으로 */
 const refocus = (sel: string) => document.querySelector<HTMLElement>(sel)?.focus();
@@ -565,6 +573,9 @@ export function bindEvents(): void {
           if (r === 'blocked') toast('팝업이 막혀 있어요. 주소창에서 이 사이트의 팝업을 허용해 주세요', 4500);
         });
         break;
+      case 'phone':
+        openPhone();
+        break;
       case 'ex':
         mutate(() => {
           const { pool, poolOnly, weights, tiers } = ctx.S;
@@ -691,7 +702,8 @@ export function bindEvents(): void {
   $('#gl').addEventListener('click', e => {
     if (e.target === $('#gl')) closeGames();
   });
-  $('#mp').addEventListener('close', () => refocus('#mapBtn'));
+  // 빠른 입력에서 연 맵 선택 창이면 빠른 입력의 맵 버튼으로
+  $('#mp').addEventListener('close', () => refocus(phoneOpen() ? '#phMap' : '#mapBtn'));
   $('#mp').addEventListener('click', e => {
     if (e.target === $('#mp')) closeMapPicker();
   });
