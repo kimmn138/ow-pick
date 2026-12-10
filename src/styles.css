@@ -86,6 +86,16 @@ img.mart{object-fit:cover}
 .ban button:hover{background:color-mix(in srgb,var(--red) 16%,transparent)}
 .addb{min-height:40px;border-radius:10px;border:1px dashed var(--mute);background:none;padding:0 12px;font-size:14px;font-weight:700;color:var(--mute)}
 .addb:hover{border-color:var(--ink);color:var(--ink)}
+/* 밴 추천 (PLAN 24장): 설정 줄의 한 줄 전체. 누르면 밴이라 밴 추가처럼 점선, 오르는 예상 승률은 우리 팀 파랑 */
+.fbrec{flex:1 1 100%}
+.brs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.brb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px 4px 4px;border-radius:10px;border:1px dashed color-mix(in srgb,var(--red) 55%,transparent);background:none;text-align:left}
+.brb:hover{background:var(--red2);border-style:solid}
+.brb .bt{display:flex;flex-direction:column;line-height:1.3}
+.brb .bt b{font-size:14px;font-weight:800;white-space:nowrap}
+.brb .bt em{margin-left:6px;font-style:normal;color:var(--bt);font-variant-numeric:tabular-nums}
+.brb .bt small{font-size:12px;font-weight:600;color:var(--mute)}
+.brn{margin:0;color:var(--mute);font-size:13px}
 /* 티어 선택 상자: 직접 그린 배지와 이름 */
 .tsel{position:relative}
 .tsel summary{min-height:44px;display:flex;align-items:center;gap:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px 0 10px;font-size:16px;cursor:pointer;list-style:none}
@@ -100,7 +110,7 @@ img.mart{object-fit:cover}
 .tsel label:first-child{grid-column:1/-1}
 .tsel label:hover{background:var(--card)}
 .tsel input{width:20px;height:20px;margin:0;accent-color:var(--org)}
-@media(max-width:700px){.sbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.fld{display:grid;gap:4px}.fmap,.fban{grid-column:1/-1}.mapb,.fside .seg,.ftier .tsel{width:100%}.tsel fieldset{left:auto;right:0}}
+@media(max-width:700px){.sbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.fld{display:grid;gap:4px}.fmap,.fban,.fbrec{grid-column:1/-1}.mapb,.fside .seg,.ftier .tsel{width:100%}.tsel fieldset{left:auto;right:0}}
 
 /* 보드 + 운영법 패널 */
 .mainb{padding-block:16px 20px}
@@ -391,6 +401,11 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
 .qx:hover{border-color:var(--ink);color:var(--ink)}
 .qs.qb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:28px}
 .qbn{position:relative;display:inline-flex}
+.qbr{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.qbl{color:var(--mute);font-size:11px;font-weight:800}
+.qbb{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 8px 2px 2px;border-radius:999px;border:1px dashed color-mix(in srgb,var(--red) 55%,transparent);background:none;font-size:12px}
+.qbb:hover{background:var(--red2);border-style:solid}
+.qbb em{font-style:normal;font-weight:800;color:var(--bt);font-variant-numeric:tabular-nums}
 .qrec h2{margin:0 0 4px;font-size:17px}
 .qrec ol{display:grid;gap:3px;margin:0;padding:0;list-style:none}
 .qr{width:100%;display:grid;grid-template-columns:16px 24px minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 8px;border-radius:10px;border:1px solid transparent;background:var(--card);text-align:left}

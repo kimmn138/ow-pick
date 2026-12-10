@@ -42,6 +42,7 @@
   <div class="fld fside"><span class="lab" id="sideLab">공수</span><div class="seg" id="sideSeg" role="group" aria-labelledby="sideLab"><button data-side="atk" aria-pressed="true"><svg class="ri" aria-hidden="true"><use href="#s-atk"/></svg>공격</button><button data-side="def" aria-pressed="false"><svg class="ri" aria-hidden="true"><use href="#s-def"/></svg>수비</button></div></div>
   <div class="fld ftier"><span class="lab" id="tierLab">티어</span><details class="tsel" id="tsel"><summary id="tierSum" aria-labelledby="tierLab tierSum">통계 불러오는 중…</summary><fieldset id="tierSet" aria-labelledby="tierLab"></fieldset></details></div>
   <div class="fld fban"><span class="lab" id="banLab"><svg class="ri" aria-hidden="true"><use href="#i-ban"/></svg>밴</span><div class="bans" id="bans" role="group" aria-labelledby="banLab"></div></div>
+  <div class="fld fbrec" id="banRec" hidden><span class="lab" id="brLab">밴 추천</span><div class="brs" id="brs" role="group" aria-labelledby="brLab"></div></div>
 </div></section>
 
 <main class="band mainb"><div class="wrap mgrid">
@@ -96,6 +97,7 @@
     <p class="fine">상성: 내 영웅 문서와 상대 영웅 문서의 상성 평가(매우 유리 +2 ~ 매우 불리 −2)를 평균. 상대를 넣기 전(시작 픽)에는 고른 맵의 픽률(맵을 고르지 않으면 시즌 픽률)로 자주 나오는 영웅을 섞어 예상 상성을 냅니다. 메타: OW ATHENA 메타 점수, 맵을 고르면 그 맵 기준. 맵: OW ATHENA 맵 적합도(Fit)에 나무위키 맵 추천 픽이면 가산. 시너지: 양쪽 영웅 문서의 시너지 평가 평균.</p>
     <p><button class="btn" id="wReset">기본값 40 · 25 · 20 · 15</button></p>
     <p class="fine"><b>예상 승률</b>은 점수와 따로 내는 추정치이고 가중치는 쓰지 않습니다. 두 팀 영웅의 OW ATHENA 승률(고른 티어, 맵을 고르면 그 맵 기준)을 로짓으로 더해 견주고, 우리 팀과 상대 팀 사이 25쌍의 상성과 팀 안 궁합(나무위키 평가)을 작게 더합니다. 픽률이 낮아 표본이 적은 승률은 맵은 시즌 승률 쪽으로, 시즌은 50% 쪽으로 당기고, 비어 있는 칸은 그 역할로 자주 나오는 영웅으로 채웁니다. 상성 · 궁합 효과의 크기는 경기 기록으로 잰 값이 아니라 가정한 값이라 참고로만 보세요.</p>
+    <p class="fine"><b>밴 추천</b>은 상대 팀이 비어 있을 때(밴 단계)만 나옵니다. 영웅마다 밴했을 때의 예상 승률을 다시 재서 가장 많이 오르는 3명을 고릅니다. 나는 내 카드의 영웅, 우리 팀은 넣은 그대로 두고, 빈 칸은 자주 나오는 영웅으로 채웁니다. 밴하면 두 팀 모두 그 영웅을 못 고르므로, 우리 팀 영웅에게 유리한 영웅이나 상대 빈 칸이 우리 빈 칸보다 많은 역할(예: 내가 딜러면 딜러)의 승률 높은 영웅일수록 많이 오릅니다. 이미 밴한 영웅, 두 팀에 넣은 영웅, 주력 영웅은 추천하지 않습니다.</p>
   </details>
 </div></section>
 

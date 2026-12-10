@@ -7,6 +7,7 @@ import { likelyTeam, pairVal, weakList } from '../core/score.ts';
 import { MAX_BANS, MAX_PARTY, SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Eval, HeroId, Role } from '../types.ts';
 import { avatar, mapBackdrop, mapThumb } from './art.ts';
+import { renderBanRecs } from './banrec.ts';
 import { $, $$, esc, fieldPlace, icon, nm, tierB } from './dom.ts';
 import { pct, wcLabel, winFor } from './win.ts';
 
@@ -133,7 +134,7 @@ function weakHTML(): string {
 
 let artMap: string | null = null;
 
-/** 경기 설정 줄: 맵 버튼(그림 · 이름 · 모드), 공수, 밴 카드. 맵이 바뀌면 보드 배경 그림도 */
+/** 경기 설정 줄: 맵 버튼(그림 · 이름 · 모드), 공수, 밴 카드, 밴 추천(PLAN 24장). 맵이 바뀌면 보드 배경 그림도 */
 function renderSetup(): void {
   const { S, d } = ctx;
   const m = d.mapBy[S.map];
@@ -152,6 +153,7 @@ function renderSetup(): void {
   $('#bans').innerHTML =
     S.bans.map(id => `<span class="ban">${avatar(id, 's')}<span class="bn">${nm(id)}</span><button data-unban="${id}" aria-label="${nm(id)} 밴 해제">×</button></span>`).join('') +
     (S.bans.length < MAX_BANS ? '<button class="addb" id="addBan">+ 밴 추가</button>' : '');
+  renderBanRecs();
 }
 
 export function renderBoard(f: Eval | null): void {

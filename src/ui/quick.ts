@@ -4,6 +4,7 @@
 // 둘 다 이 탭이 만든 빈 문서라서 스타일시트와 SVG 아이콘을 복사해 넣고, 마크업은 이 탭의 그리기 함수를 그대로 씁니다.
 // 게임 화면을 읽거나 게임에 입력을 보내는 일은 하지 않습니다. 영웅은 사람이 칩니다.
 // 게임 창을 오가면 입력기가 영문으로 바뀌므로, 입력칸에 영문 글자가 들어오면 두벌식 자리의 한글로 바꿉니다(PLAN 23장).
+// 밴 단계(상대 팀이 빔)에는 밴 줄에 밴 추천을 붙입니다(PLAN 24장).
 import { ctx } from '../ctx.ts';
 import { dropLastKey, toHangul } from '../core/hangul.ts';
 import { ROLE, josa } from '../core/ko.ts';
@@ -13,6 +14,7 @@ import { SLOT_ROLES } from '../core/state.ts';
 import { tierLabel } from '../core/stats.ts';
 import type { GameData, HeroId, MapId, Role, Side } from '../types.ts';
 import { avatar, installImageFallback } from './art.ts';
+import { quickBanRecsHTML } from './banrec.ts';
 import { chipsHTML, esc, icon, nm } from './dom.ts';
 import { pct, wcLabel, winFor } from './win.ts';
 
@@ -415,6 +417,16 @@ function onClick(e: MouseEvent): void {
     x.act.mutate(() => {
       S.bans = S.bans.filter(b => b !== id);
     });
+  } else if (ds.qban) {
+    // 밴 추천 (PLAN 24장): 3을 누르고 이름을 친 것과 같음
+    const id = ds.qban;
+    const plan = planHero(S, d, 'bans', id);
+    if (plan.kind === 'ban') {
+      x.msg = `${d.by[id].name}${josa(d.by[id].name, '을', '를')} 밴했어요 (밴 추천)`;
+      x.act.mutate(() => {
+        applyPlan(S, plan, id);
+      });
+    }
   } else if (ds.qpick) x.act.select(ds.qpick);
   else if (ds.q === 'undo') say(x.act.undo() ? '되돌렸어요' : '되돌릴 것이 없어요');
   else if (ds.q === 'clear') run({ kind: 'clear' });
@@ -611,9 +623,13 @@ function paintTeams(): void {
     const i = j < me ? j : j - 1;
     return slotHTML('allies', i, S.allies[i], r);
   }).join('');
-  el(q, 'qBn').innerHTML = S.bans.length
-    ? S.bans.map(id => `<span class="qbn">${avatar(id, 's')}<button type="button" class="qx" data-qunban="${id}" aria-label="${nm(id)} 밴 풀기">×</button></span>`).join('')
-    : '<span class="fine">없음 (3을 누르고 영웅 이름)</span>';
+  // 밴한 영웅, 그 뒤에 밴 단계면 밴 추천(PLAN 24장). 둘 다 없으면 넣는 법
+  el(q, 'qBn').innerHTML =
+    (S.bans.length
+      ? S.bans.map(id => `<span class="qbn">${avatar(id, 's')}<button type="button" class="qx" data-qunban="${id}" aria-label="${nm(id)} 밴 풀기">×</button></span>`).join('')
+      : ctx.banRecs.length
+        ? ''
+        : '<span class="fine">없음 (3을 누르고 영웅 이름)</span>') + quickBanRecsHTML();
 }
 
 function paintRecs(): void {

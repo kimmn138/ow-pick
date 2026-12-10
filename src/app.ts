@@ -4,12 +4,13 @@ import { type Team, ctx } from './ctx.ts';
 import { ROLE, josa } from './core/ko.ts';
 import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
-import { clearTeams } from './core/quick.ts';
+import { applyPlan, clearTeams, planHero } from './core/quick.ts';
 import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { winPrep } from './core/win.ts';
 import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
+import { adviseBans } from './ui/banrec.ts';
 import { renderBoard, syncMeBtn } from './ui/board.ts';
 import { renderCombos } from './ui/combo.ts';
 import { $, toast, wide } from './ui/dom.ts';
@@ -81,6 +82,8 @@ export function render(): void {
   ctx.party = partyCombos(ctx.d, ctx.S);
   const f = focusRow(visible, ctx.S.sel);
   ctx.focus = f;
+  // 밴 추천 (PLAN 24장): 나는 내 카드의 영웅
+  ctx.banRecs = adviseBans(f?.id ?? null);
   // 파티원 혼자 바꿀 때: 나는 내 카드의 영웅 그대로
   ctx.solos = soloRankings(ctx.d, ctx.S, f?.id ?? null);
   if (ctx.soloTab !== null && !ctx.S.party.includes(ctx.soloTab)) ctx.soloTab = null;
@@ -295,6 +298,19 @@ export function bindEvents(): void {
         ctx.S.bans = ctx.S.bans.filter(x => x !== id);
       });
       refocus('#addBan');
+      return;
+    }
+    if (ds.banRec) {
+      // 밴 추천을 누르면 밴 (영웅 선택 창으로 밴할 때와 같음). 포커스는 남은 추천, 없으면 '밴 추가'로
+      const id = ds.banRec;
+      const plan = planHero(ctx.S, ctx.d, 'bans', id);
+      if (plan.kind !== 'ban') return;
+      const name = ctx.d.by[id].name;
+      mutate(() => {
+        applyPlan(ctx.S, plan, id);
+      });
+      (document.querySelector<HTMLElement>('#brs .brb') ?? document.querySelector<HTMLElement>('#addBan'))?.focus();
+      toast(`${name}${josa(name, '을', '를')} 밴했어요`);
       return;
     }
     if (ds.map !== undefined) {
