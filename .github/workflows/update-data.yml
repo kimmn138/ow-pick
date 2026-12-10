@@ -3,7 +3,7 @@
 name: 데이터 갱신
 on:
   schedule:
-    - cron: '17 3 * * 1' # 매주 월요일 03:17 UTC = 12:17 KST. owc는 보통 일요일에 릴리스
+    - cron: '17 3 * * 4' # 매주 목요일 03:17 UTC = 12:17 KST. owc는 보통 일요일에 릴리스
   workflow_dispatch:
     inputs:
       athena:
