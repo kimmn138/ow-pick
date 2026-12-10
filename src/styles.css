@@ -51,6 +51,8 @@ img.mart{object-fit:cover}
 @media(max-width:600px){.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:6px}.acts .btn{padding:0 4px;font-size:14px}}
 /* 작은 창은 게임과 같은 PC 화면에 띄우는 것이라 휴대폰에서는 숨김 */
 @media(max-width:600px){#quick{display:none}}
+/* 휴대폰: 머리말 버튼 4개 아래에 경기 기록을 한 줄로 */
+@media(max-width:600px){.acts #games{grid-column:1/-1}}
 
 /* 경기 설정 줄: 맵 · 공수 · 티어 · 밴 */
 .setup{padding-block:10px;background:var(--card);border-block:1px solid var(--line)}
@@ -342,6 +344,66 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
 .mpc:hover{border-color:var(--ink)}
 .mpc[aria-pressed=true]{border-color:var(--org);box-shadow:inset 0 0 0 1px var(--org)}
 .mpc.none{display:flex;align-items:center;justify-content:center;min-height:52px}
+/* 경기 기록 창 (PLAN 26장): 이번 경기 결과(승리 = 우리 팀 파랑, 패배 = 상대 팀 빨강), 내 승률, 최근 경기, 맨 아래 알림 줄 */
+dialog.gl{width:min(760px,calc(100vw - 24px))}
+/* 창은 세로 flex: 본문(.glb)이 머리줄을 뺀 남은 높이만 쓰고 스스로 스크롤해야 맨 아래 알림 줄이 창 밖으로 잘리지 않음 */
+dialog.gl[open]{display:flex;flex-direction:column;overflow:hidden}
+.gl .pkh{flex:none}
+.glb{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;gap:16px;padding-bottom:0}
+.glb h4{margin:0;font-size:19px}
+.gnow{display:grid;gap:10px;padding:12px 14px 14px;border-radius:14px;background:var(--card)}
+.gctx{margin:0;font-size:14px;color:var(--mute)}.gctx b{color:var(--ink);font-size:15px}
+.gme{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.gme label{font-weight:700;font-size:14px}
+.gme select{min-height:44px;min-width:150px;max-width:100%;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.gwc{font-size:14px;font-weight:700;color:var(--mute)}.gwc b{color:var(--ink);font-weight:800}
+.gwarn{margin:0;font-size:14px;font-weight:700;color:var(--ot)}
+.gres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gr{min-height:54px;border-radius:12px;border:0;font:400 22px/1 "Black Han Sans",sans-serif;color:#fff}
+.gr.win{background:var(--blue)}.gr.loss{background:var(--red)}
+.gr.draw{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.gr.win:hover,.gr.loss:hover{filter:brightness(1.1)}.gr.draw:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+.gnow .fine{margin:0;font-size:13px}
+.gst{display:grid;gap:10px}
+.gseg small{font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
+.gsum{display:grid;gap:2px}
+.gbig{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0}
+.gbig b{font:400 44px/1 "Black Han Sans",sans-serif;color:var(--org)}
+.gbig span{font-weight:700}.gbig small{margin-left:4px;color:var(--mute);font-size:14px;font-weight:600}
+.gsum .fine,.gst>.fine{margin:0;font-size:13px}
+.gtabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:4px 20px;align-items:start}
+.gtb{font-size:14px}
+.gtb caption{text-align:left;font-weight:800;font-size:15px;padding-bottom:2px}
+.gtb th,.gtb td{padding:6px}
+.gk{display:inline-flex;align-items:center;gap:6px}
+.gk .av .ri,.gtm .av .ri{display:none}
+.gsub{margin:6px 0 0;font-size:15px}
+.glist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gli{display:grid;grid-template-columns:32px minmax(0,1fr) auto 36px;align-items:center;gap:4px 10px;padding:7px 6px 7px 8px;border:1px solid var(--line);border-radius:12px}
+.gli.hi{border-color:var(--org);box-shadow:inset 0 0 0 1px var(--org)}
+.gb{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;font:400 17px/1 "Black Han Sans",sans-serif;color:#fff}
+.gb.win{background:var(--blue)}.gb.loss{background:var(--red)}.gb.draw{background:var(--card);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)}
+.gm{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px}
+.gm b{font-size:15px;line-height:1.3}
+.gm small{flex-basis:100%;color:var(--mute);font-size:13px}
+.gno{color:var(--mute)}
+.gp{font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}.gp b{color:var(--ink)}
+.gx{width:36px;height:36px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:18px}
+.gx:hover{border-color:var(--ink);color:var(--ink)}
+.gtm{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.gtl{font-size:11px;font-weight:800;margin:0 2px 0 8px}.gtl:first-child{margin-left:0}
+.gtl.al{color:var(--bt)}.gtl.en{color:var(--rt)}
+.gtn{font-size:12px;color:var(--mute);margin-right:4px}
+.gst .more{margin-top:0}
+.gft{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);padding:14px 0 16px}
+.gft .fine{flex-basis:100%;margin:0;font-size:13px}
+/* 알림 줄: 창 아래에 붙음. 알림이 없으면 높이 0 (화면 읽기 프로그램이 읽게 지우지는 않음) */
+.gbar{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;margin:-16px -16px 0;padding:0 16px;background:var(--bg)}
+.gbar.on{margin-top:-16px;padding-block:10px 12px;border-top:1px solid var(--line);box-shadow:0 -8px 18px rgba(5,10,30,.08)}
+.gmsg{flex:1;margin:0;font-size:14px;font-weight:700;color:var(--ot)}
+.gbar .btn{min-height:40px}
+/* 화면에는 안 보이고 화면 읽기 프로그램만 읽는 글 */
+.vh{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 .toast.on{opacity:1}
 
@@ -422,3 +484,9 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
 .qft{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qft .btn{min-height:34px;padding:0 12px;font-size:13px}
 .qft .fine{width:100%;margin:0;font-size:11px}
+/* 경기 결과 기록 (PLAN 26장): 큰 화면의 기록 창보다 작게, 테두리만 팀 색 */
+.qres{width:100%;display:flex;align-items:center;gap:6px}
+.qres button{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:13px;font-weight:800}
+.qres .win{color:var(--bt);border-color:color-mix(in srgb,var(--blue) 45%,transparent)}
+.qres .loss{color:var(--rt);border-color:color-mix(in srgb,var(--red) 45%,transparent)}
+.qres .win:hover{background:var(--blue2)}.qres .loss:hover{background:var(--red2)}.qres .draw:hover{background:var(--card)}
