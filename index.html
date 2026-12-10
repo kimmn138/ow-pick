@@ -33,7 +33,6 @@
     <button class="btn" id="ex">예시 조합</button>
     <button class="btn" id="clr">모두 비우기</button>
     <button class="btn" id="copy">조합 복사</button>
-    <button class="btn" id="games" type="button" aria-haspopup="dialog" title="경기가 끝나면 결과를 남기고 영웅 · 맵별 내 승률을 봐요">경기 기록</button>
     <button class="btn" id="quick" type="button" title="게임 위에 띄워 두고 키보드로 맵과 영웅을 넣는 창">작은 창</button>
     <button class="btn" id="phone" type="button" title="휴대폰을 게임 옆에 두고 초상화를 눌러 영웅을 넣는 화면">빠른 입력</button>
   </div>
@@ -123,27 +122,6 @@
 <dialog class="pk mp" id="mp" aria-labelledby="mpT">
   <div class="pkh"><h3 id="mpT">맵 선택</h3><button class="pkx" id="mpX" aria-label="닫기">×</button></div>
   <div class="pkb mpb" id="mpG"></div>
-</dialog>
-<dialog class="pk gl" id="gl" aria-labelledby="glT">
-  <div class="pkh"><h3 id="glT">경기 기록</h3><button class="pkx" id="glX" type="button" aria-label="닫기">×</button></div>
-  <div class="pkb glb" id="glb">
-    <section class="gnow" aria-labelledby="gNowT">
-      <h4 class="disp" id="gNowT">이번 경기 결과</h4>
-      <div class="gcur" id="gCur"></div>
-      <div class="gres" role="group" aria-labelledby="gNowT"><button class="gr win" type="button" data-res="win">승리</button><button class="gr loss" type="button" data-res="loss">패배</button><button class="gr draw" type="button" data-res="draw">무승부</button></div>
-      <p class="fine">누르면 맵 · 공수, 두 팀, 밴, 파티, 내 영웅과 예상 승률을 이 브라우저에 저장해요.</p>
-    </section>
-    <section class="gst" aria-labelledby="gStT">
-      <h4 class="disp" id="gStT">내 승률</h4>
-      <div id="gStats"></div>
-    </section>
-    <div class="gft">
-      <button class="btn" type="button" id="gExp">내보내기</button><button class="btn" type="button" id="gImp">가져오기</button><button class="btn" type="button" id="gWipe">모두 지우기</button>
-      <input type="file" id="gFile" accept=".json,application/json" hidden>
-      <p class="fine">기록은 이 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내기로 백업해 두세요. 내보낸 파일은 다른 브라우저에서 가져오기로 합칠 수 있어요.</p>
-    </div>
-    <div class="gbar" id="gBar"><p class="gmsg" id="gMsg" role="status"></p><button class="btn" type="button" id="gUndo" hidden>되돌리기</button></div>
-  </div>
 </dialog>
 <dialog class="qp" id="ph" aria-label="빠른 입력"></dialog>
 <div class="toast" id="toast" role="status"></div>

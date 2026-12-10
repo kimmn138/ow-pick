@@ -2,30 +2,9 @@
 import type { BanRec } from './core/ban.ts';
 import { EXAMPLE } from './core/state.ts';
 import type { WinPrep } from './core/win.ts';
-import type { Benched, Combo, DataMeta, Eval, Game, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, Solo, State } from './types.ts';
+import type { Benched, Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, Solo, State } from './types.ts';
 
 export type Team = 'allies' | 'enemies' | 'bans';
-
-/** 되돌리기 기록 하나: 화면 상태(JSON), 또는 경기 기록을 바꾸기 전 목록 (PLAN 26장) */
-export type Undo = string | { games: Game[] };
-
-/** 되돌리기 결과: 'state' 화면 상태, 'game' 경기 기록, 'fail' 경기 기록을 저장하지 못해 되돌리지 못함, null 되돌릴 것이 없음.
- *  경기 기록 쪽('game' · 'fail')의 알림 문구는 ctx.games.msg에 남김 */
-export type Undone = 'state' | 'game' | 'fail' | null;
-
-/** 경기 기록 창 (PLAN 26장). 저장하지 않음 */
-export interface GamesView {
-  /** 기록할 내 영웅: undefined = 내 카드의 영웅, null = 고르지 않음 */
-  me: HeroId | null | undefined;
-  /** 승률을 볼 역할. null = 전체 */
-  role: Role | null;
-  /** 최근 경기를 모두 볼지 */
-  all: boolean;
-  /** 창 아래 알림 */
-  msg: string;
-  /** 방금 기록한 경기 (목록에서 표시) */
-  last: string | null;
-}
 
 export interface Picker {
   team: Team;
@@ -70,9 +49,8 @@ export interface Ctx {
   open: Set<string>;
   /** open이 누구의 패널 기준인지. 패널 영웅이 바뀌면 모두 접음 */
   openFor: HeroId | null;
-  /** 되돌리기 기록 (상태 JSON, 경기 기록을 바꾸기 전 목록) */
-  hist: Undo[];
-  games: GamesView;
+  /** 되돌리기 기록 (상태 JSON) */
+  hist: string[];
   pick: Picker | null;
 }
 
@@ -98,6 +76,5 @@ export const ctx: Ctx = {
   open: new Set(),
   openFor: null,
   hist: [],
-  games: { me: undefined, role: null, all: false, msg: '', last: null },
   pick: null,
 };

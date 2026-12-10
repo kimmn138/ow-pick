@@ -5,16 +5,14 @@
 // 게임 화면을 읽거나 게임에 입력을 보내는 일은 하지 않습니다. 영웅은 사람이 칩니다.
 // 게임 창을 오가면 입력기가 영문으로 바뀌므로, 입력칸에 영문 글자가 들어오면 두벌식 자리의 한글로 바꿉니다(PLAN 23장).
 // 밴 단계(상대 팀이 빔)에는 밴 줄에 밴 추천을 붙입니다(PLAN 24장).
-// 경기가 끝나면 아래 결과 버튼이나 '승리' · '패배' · '무승부'를 쳐서 경기 기록을 남깁니다(PLAN 26장). 내 영웅은 '나' 칸의 영웅입니다.
-import { type Undone, ctx } from '../ctx.ts';
-import { RESULT } from '../core/games.ts';
+import { ctx } from '../ctx.ts';
 import { dropLastKey, toHangul } from '../core/hangul.ts';
 import { ROLE, josa } from '../core/ko.ts';
 import { type Plan, type QuickTarget, type QuickTeam, applyPlan, clearTeams, newMatch, planHero, teamsEmpty } from '../core/quick.ts';
 import { fold, heroNames, search } from '../core/search.ts';
 import { MAX_BANS, SLOT_ROLES } from '../core/state.ts';
 import { tierLabel } from '../core/stats.ts';
-import type { GameData, GameResult, HeroId, MapId, Role, Side } from '../types.ts';
+import type { GameData, HeroId, MapId, Role, Side } from '../types.ts';
 import { avatar, installImageFallback } from './art.ts';
 import { quickBanRecsHTML } from './banrec.ts';
 import { chipsHTML, esc, icon, nm } from './dom.ts';
@@ -24,14 +22,12 @@ import { pct, wcLabel, winFor } from './win.ts';
 export interface QuickActions {
   /** 되돌리기 기록을 남기고 상태를 바꾼 뒤 저장하고 다시 그림 */
   mutate(fn: () => void): void;
-  /** 되돌리기. 되돌린 것: 'state' 화면 상태, 'game' 경기 기록, 'fail' 경기 기록을 저장하지 못함. 되돌릴 것이 없으면 null */
-  undo(): Undone;
+  /** 되돌리기. 되돌릴 것이 없으면 false */
+  undo(): boolean;
   /** 내 역할을 바꾸고 알림 문구(우리 팀에서 뺀 · 다시 넣은 영웅)를 돌려줌 */
   setRole(r: Role): string;
   /** 순위의 영웅을 내 픽으로 봄 (운영법 패널이 그 영웅으로) */
   select(id: HeroId): void;
-  /** 경기 결과를 기록하고 알림 문구를 돌려줌 (PLAN 26장). 내 영웅은 '나' 칸의 영웅(고른 영웅, 없으면 1위) */
-  record(res: GameResult): string;
 }
 
 /** 찾은 것 한 줄 */
@@ -41,8 +37,7 @@ type Cand =
   | { kind: 'side'; side: Side }
   | { kind: 'role'; role: Role }
   | { kind: 'clear' }
-  | { kind: 'new' }
-  | { kind: 'res'; res: GameResult };
+  | { kind: 'new' };
 
 type Entry = { names: readonly string[] } & (
   | { kind: 'hero'; id: HeroId }
@@ -51,11 +46,10 @@ type Entry = { names: readonly string[] } & (
   | { kind: 'role'; role: Role }
   | { kind: 'clear' }
   | { kind: 'new' }
-  | { kind: 'res'; res: GameResult }
 );
 
-/** 되돌리기 뒤 알림. 경기 기록 쪽은 되돌리기가 남긴 문구 (휴대폰 빠른 입력도 씀) */
-export const undoNote = (r: Undone) => (r === 'game' || r === 'fail' ? ctx.games.msg : r ? '되돌렸어요' : '되돌릴 것이 없어요');
+/** 되돌리기 뒤 알림 (휴대폰 빠른 입력도 씀) */
+export const undoNote = (done: boolean) => (done ? '되돌렸어요' : '되돌릴 것이 없어요');
 
 interface Quick {
   win: Window;
@@ -231,7 +225,6 @@ const SKELETON = `
   <ol id="qR"></ol>
 </section>
 <footer class="qft">
-  <div class="qres" role="group" aria-labelledby="qResL"><span class="ql" id="qResL">결과</span><button type="button" class="win" data-qres="win">승리</button><button type="button" class="loss" data-qres="loss">패배</button><button type="button" class="draw" data-qres="draw">무승부</button></div>
   <button class="btn" type="button" data-q="undo">되돌리기</button><button class="btn" type="button" data-q="clear" title="두 팀과 밴을 비워요. 맵은 그대로예요">전체 비우기</button><button class="btn" type="button" data-q="new" title="맵까지 모두 비워요">새 경기</button>
   <p class="fine">Enter 넣기 · ↑↓ 고르기 · Esc 지우기 · Ctrl+Z 되돌리기 · 영문 자판으로 쳐도 한글</p>
 </footer>`;
@@ -263,7 +256,7 @@ function focusInput(): void {
 let entriesFor: GameData | null = null;
 let entries: Entry[] = [];
 
-/** 찾을 것: 영웅(시즌 픽률 순), 맵, 명령(공수 · 내 역할 · 전체 비우기 · 새 경기 · 경기 결과 기록). 점수가 같으면 이 순서 */
+/** 찾을 것: 영웅(시즌 픽률 순), 맵, 명령(공수 · 내 역할 · 전체 비우기 · 새 경기). 점수가 같으면 이 순서 */
 function entriesOf(d: GameData): Entry[] {
   if (entriesFor === d) return entries;
   entriesFor = d;
@@ -277,9 +270,6 @@ function entriesOf(d: GameData): Entry[] {
     { kind: 'role', role: 'support', names: ['지원', '힐러'] },
     { kind: 'clear', names: ['전체 비우기', '모두 비우기'] },
     { kind: 'new', names: ['새 경기', '초기화'] },
-    { kind: 'res', res: 'win', names: ['승리'] },
-    { kind: 'res', res: 'loss', names: ['패배'] },
-    { kind: 'res', res: 'draw', names: ['무승부'] },
   ];
   return entries;
 }
@@ -293,7 +283,6 @@ function refreshCands(): void {
     if (e.kind === 'map') return { kind: 'map', id: e.id };
     if (e.kind === 'side') return { kind: 'side', side: e.side };
     if (e.kind === 'role') return { kind: 'role', role: e.role };
-    if (e.kind === 'res') return { kind: 'res', res: e.res };
     return { kind: e.kind };
   });
   q.hi = Math.min(q.hi, Math.max(0, q.cands.length - 1));
@@ -345,11 +334,6 @@ function candHTML(c: Cand, i: number, on: boolean): string {
     case 'new':
       body = `<span class="qk">↺</span><b>새 경기</b><span class="qa">맵 · 팀 · 밴 비우기</span>`;
       break;
-    case 'res': {
-      const f = ctx.focus;
-      body = `<span class="qk">기록</span><b>${RESULT[c.res]}</b><span class="qa">경기 결과 기록 · ${f ? `나 ${nm(f.id)}` : '내 영웅 없음'}</span>`;
-      break;
-    }
   }
   return `<div class="qo${off ? ' off' : ''}" id="qo-${i}" role="option" aria-selected="${on}" data-qi="${i}">${body}</div>`;
 }
@@ -470,7 +454,6 @@ function onClick(e: MouseEvent): void {
       });
     }
   } else if (ds.qpick) x.act.select(ds.qpick);
-  else if (ds.qres) say(x.act.record(ds.qres as GameResult));
   else if (ds.q === 'undo') say(undoNote(x.act.undo()));
   else if (ds.q === 'clear') run({ kind: 'clear' });
   else if (ds.q === 'new') run({ kind: 'new' });
@@ -580,8 +563,6 @@ function run(c: Cand): void {
         newMatch(S);
         ctx.bench = [];
       });
-    case 'res':
-      return done(x.act.record(c.res));
   }
 }
 

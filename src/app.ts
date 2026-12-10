@@ -1,9 +1,7 @@
 // 상태 바꾸기, 다시 그리기, 이벤트 연결. 프로토타입 스크립트의 state·copy·events 부분입니다.
 // 내 카드를 누르면 열리는 추천 목록과 맵 선택 창, 역할을 바꿀 때의 알림은 PLAN 16장입니다.
-// 경기 기록(기록 · 지우기 · 가져오기 · 되돌리기)은 PLAN 26장: 되돌리기 기록에 바꾸기 전 목록을 남겨, 화면 상태와 같은 되돌리기로 되돌립니다.
 // 휴대폰 빠른 입력(PLAN 27장)은 작은 창과 같은 일(QUICK)을 맡기고, 이 탭 안의 화면 전체 창으로 엽니다.
-import { type Team, type Undo, type Undone, ctx } from './ctx.ts';
-import { RESULT, exportGames, makeGame, mergeGames, parseGames, recordNote, whenText } from './core/games.ts';
+import { type Team, ctx } from './ctx.ts';
 import { ROLE, josa } from './core/ko.ts';
 import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
@@ -12,12 +10,11 @@ import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, noMate, norm, normPar
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
 import { winPrep } from './core/win.ts';
 import { loadStats } from './data/load.ts';
-import type { Game, GameResult, HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
+import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
 import { adviseBans } from './ui/banrec.ts';
 import { renderBoard, syncMeBtn } from './ui/board.ts';
 import { renderCombos } from './ui/combo.ts';
-import { $, $$, toast, wide } from './ui/dom.ts';
-import { closeGames, download, gamesMe, gamesSay, openGames, paintGamesWc, readGames, renderGames, renderGamesNow, writeGames } from './ui/games.ts';
+import { $, toast, wide } from './ui/dom.ts';
 import { renderList } from './ui/list.ts';
 import { closeMapPicker, openMapPicker } from './ui/mappick.ts';
 import { renderPanel, toggleBody } from './ui/panel.ts';
@@ -27,7 +24,6 @@ import { type QuickActions, openQuick, renderQuick } from './ui/quick.ts';
 import { renderStamp } from './ui/stamp.ts';
 import { closeTierBox, renderTierBox } from './ui/tier.ts';
 import { renderWeights } from './ui/weights.ts';
-import { winFor } from './ui/win.ts';
 
 export function save(): void {
   try {
@@ -101,8 +97,6 @@ export function render(): void {
   $<HTMLButtonElement>('#undo').disabled = !ctx.hist.length;
   renderQuick();
   renderPhone();
-  // 경기 기록 창이 열려 있으면 이번 경기(맵 · 두 팀 · 내 영웅)도. 작은 창에서 바꿀 때
-  renderGamesNow();
 }
 
 /** 운영법 패널 높이: 처음 화면에서 패널 아래 끝이 창 안에 들어오게 패널 위치를 잼 (styles.css의 --ptop) */
@@ -111,125 +105,26 @@ export function measure(): void {
   if (g) document.documentElement.style.setProperty('--ptop', `${Math.round(g.getBoundingClientRect().top + window.scrollY)}px`);
 }
 
-/** 되돌리기 기록에 남김 (최근 40개) */
-function remember(h: Undo): void {
-  ctx.hist.push(h);
-  if (ctx.hist.length > 40) ctx.hist.shift();
-}
-
 /** 되돌리기 기록을 남기고 상태를 바꾼 뒤 저장하고 다시 그림. 조합을 바꾸면 예시 조합 안내를 숨김 */
 export function mutate(fn: () => void, keepExample = false): void {
-  remember(JSON.stringify(ctx.S));
+  ctx.hist.push(JSON.stringify(ctx.S));
+  if (ctx.hist.length > 40) ctx.hist.shift();
   fn();
   if (!keepExample) ctx.S.example = false;
   save();
   render();
 }
 
-/** 되돌리기 (ctx.ts의 Undone). 경기 기록(PLAN 26장)을 저장하지 못하면 되돌리기 기록을 다시 넣어 두어 다시 해 볼 수 있게 함 */
-export function undo(): Undone {
-  const h = ctx.hist.pop();
-  if (h === undefined) return null;
-  if (typeof h !== 'string') {
-    const saved = writeGames(h.games);
-    if (!saved) ctx.hist.push(h);
-    ctx.games.msg = saved ? '경기 기록을 되돌렸어요' : '저장하지 못해서 경기 기록을 되돌리지 못했어요';
-    ctx.games.last = null;
-    render();
-    renderGames();
-    return saved ? 'game' : 'fail';
-  }
-  ctx.S = norm(JSON.parse(h), ctx.d);
+/** 되돌리기. 되돌릴 것이 없으면 false */
+export function undo(): boolean {
+  if (!ctx.hist.length) return false;
+  ctx.S = norm(JSON.parse(ctx.hist.pop()!), ctx.d);
   ctx.bench = [];
   save();
   render();
   renderWeights();
   void syncStats();
-  return 'state';
-}
-
-// ── 경기 기록 (PLAN 26장) ──────────────────────────────────
-
-/** 경기 기록을 바꿈: 저장하고 되돌리기 기록에 바꾸기 전 목록을 남김. 저장하지 못하면 false (기록은 그대로) */
-function setGames(before: Game[], after: Game[]): boolean {
-  if (!writeGames(after)) {
-    gamesSay('브라우저 저장 공간이 모자라거나 저장이 막혀 있어 저장하지 못했어요. 내보내기로 백업한 뒤 기록을 지워 보세요');
-    return false;
-  }
-  remember({ games: before });
-  render();
-  renderGames();
   return true;
-}
-
-/** 경기 결과를 기록하고 알림 문구를 돌려줌. me = 내 영웅 (null = 고르지 않음). 예상 승률은 그 영웅으로 지금 계산 */
-function record(res: GameResult, me: HeroId | null): string {
-  const before = readGames();
-  const g = makeGame(ctx.S, ctx.d, {
-    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    at: Date.now(),
-    res,
-    me,
-    p: winFor(me)?.p ?? null,
-    tiers: ctx.statsTiers,
-    season: ctx.meta?.athena.season ?? '',
-  });
-  ctx.games.last = g.id;
-  // 다른 역할의 승률을 보는 중이면 방금 기록한 경기가 보이게 전체로
-  if (ctx.games.role && ctx.games.role !== g.role) ctx.games.role = null;
-  if (!setGames(before, [...before, g])) return '저장하지 못해서 기록하지 못했어요';
-  const note = recordNote(ctx.d, g);
-  gamesSay(note);
-  return note;
-}
-
-/** 최근 경기 한 줄 지우기. 포커스는 다음 줄(없으면 앞 줄, 그것도 없으면 되돌리기)의 지우기 버튼으로 */
-function deleteGame(id: string): void {
-  const before = readGames();
-  const g = before.find(x => x.id === id);
-  if (!g) return;
-  const at = $$('#gStats [data-gdel]').findIndex(b => b.dataset.gdel === id);
-  if (!setGames(before, before.filter(x => x.id !== id))) return;
-  gamesSay(`${whenText(g.at, new Date())} ${RESULT[g.res]} 기록을 지웠어요`);
-  const xs = $$('#gStats [data-gdel]');
-  (xs[at] ?? xs[at - 1] ?? $('#gUndo')).focus();
-}
-
-function exportFile(): void {
-  const gs = readGames();
-  if (!gs.length) return gamesSay('내보낼 기록이 없어요');
-  const now = new Date();
-  const ymd = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-  const name = `ow-pick-games-${ymd}.json`;
-  download(name, exportGames(gs, now));
-  gamesSay(`${gs.length}경기를 ${name} 파일로 내보냈어요`);
-}
-
-/** 가져오기: 이 사이트에서 내보낸 파일(또는 기록 배열)을 읽어 지금 기록에 합침. 이미 있는 경기는 건너뜀 */
-async function importFile(file: File): Promise<void> {
-  if (file.size > 20 * 1024 * 1024) return gamesSay('파일이 너무 커요 (20MB까지)');
-  let text: string;
-  try {
-    text = await file.text();
-  } catch {
-    return gamesSay('파일을 읽지 못했어요');
-  }
-  const add = parseGames(text);
-  if (!add) return gamesSay('경기 기록 파일이 아니에요. 이 사이트에서 내보낸 JSON 파일을 골라 주세요');
-  if (!add.length) return gamesSay('파일에 가져올 경기가 없어요');
-  const before = readGames();
-  const r = mergeGames(before, add);
-  if (!r.added) return gamesSay(`파일의 ${r.dup}경기는 모두 이미 있어요`);
-  ctx.games.last = null;
-  if (setGames(before, r.games)) gamesSay(`${r.added}경기를 가져왔어요${r.dup ? ` · 이미 있던 ${r.dup}경기는 건너뛰었어요` : ''}`);
-}
-
-function wipeGames(): void {
-  const before = readGames();
-  if (!before.length) return gamesSay('지울 기록이 없어요');
-  if (!confirm(`경기 기록 ${before.length}개를 모두 지울까요?\n지운 기록은 되돌리기로만 살릴 수 있고, 이 탭을 닫거나 새로 고치면 살릴 수 없어요.`)) return;
-  ctx.games.last = null;
-  if (setGames(before, [])) gamesSay(`경기 기록 ${before.length}개를 모두 지웠어요`);
 }
 
 /** 내 역할을 바꾸고 알림 문구를 돌려줌 (뺀 영웅 · 다시 넣은 영웅이 없으면 빈 문자열) */
@@ -255,7 +150,7 @@ function select(id: HeroId): void {
 }
 
 /** 작은 창(ui/quick.ts)과 휴대폰 빠른 입력(ui/phone.ts)이 이 탭에 맡기는 일 */
-const QUICK: QuickActions = { mutate: fn => mutate(fn), undo, setRole, select, record: res => record(res, ctx.focus?.id ?? null) };
+const QUICK: QuickActions = { mutate: fn => mutate(fn), undo, setRole, select };
 
 /** 데이터를 받고 첫 화면을 그린 뒤 (main.ts): 휴대폰 빠른 입력 준비. 주소가 #quick이면 바로 엶 */
 export function startPhone(): void {
@@ -479,23 +374,6 @@ export function bindEvents(): void {
       refocus(`[data-mstar="${id}"]`);
       return;
     }
-    if (ds.res) {
-      // 경기 기록 창의 승리 · 패배 · 무승부 (PLAN 26장). 알림은 창 아래 줄에 (record)
-      record(ds.res as GameResult, gamesMe());
-      return;
-    }
-    if (ds.grole) {
-      // 경기 기록 창: 승률을 볼 역할
-      ctx.games.role = ds.grole === 'all' ? null : (ds.grole as Role);
-      ctx.games.all = false;
-      renderGames();
-      refocus(`[data-grole="${ds.grole}"]`);
-      return;
-    }
-    if (ds.gdel) {
-      deleteGame(ds.gdel);
-      return;
-    }
     if (ds.hero) {
       choose(ds.hero);
       return;
@@ -538,35 +416,8 @@ export function bindEvents(): void {
         render();
         refocus('#more');
         break;
-      case 'undo': {
-        // 경기 기록을 되돌리면(또는 저장하지 못하면) 보드는 그대로라서 알림으로 알려 줌
-        const r = undo();
-        if (r === 'game' || r === 'fail') toast(ctx.games.msg);
-        break;
-      }
-      case 'games':
-        openGames();
-        break;
-      case 'glX':
-        closeGames();
-        break;
-      case 'gUndo':
+      case 'undo':
         undo();
-        refocus(document.querySelector('#gUndo:not([hidden])') ? '#gUndo' : '[data-res="win"]');
-        break;
-      case 'gMore':
-        ctx.games.all = !ctx.games.all;
-        renderGames();
-        refocus('#gMore');
-        break;
-      case 'gExp':
-        exportFile();
-        break;
-      case 'gImp':
-        $('#gFile').click();
-        break;
-      case 'gWipe':
-        wipeGames();
         break;
       case 'quick':
         void openQuick(QUICK).then(r => {
@@ -683,24 +534,6 @@ export function bindEvents(): void {
   });
   $('#pk').addEventListener('click', e => {
     if (e.target === $('#pk')) closePicker();
-  });
-  // 경기 기록 창 (PLAN 26장): 내 영웅 고르기, 가져올 파일, 닫으면 머리말 버튼으로
-  $('#gl').addEventListener('change', e => {
-    const t = e.target as HTMLInputElement | HTMLSelectElement;
-    if (t.id === 'gMe') {
-      ctx.games.me = t.value || null;
-      paintGamesWc();
-    } else if (t.id === 'gFile') {
-      const input = t as HTMLInputElement;
-      const file = input.files?.[0];
-      // 같은 파일을 다시 골라도 change가 오게 비움
-      input.value = '';
-      if (file) void importFile(file);
-    }
-  });
-  $('#gl').addEventListener('close', () => refocus('#games'));
-  $('#gl').addEventListener('click', e => {
-    if (e.target === $('#gl')) closeGames();
   });
   // 빠른 입력에서 연 맵 선택 창이면 빠른 입력의 맵 버튼으로
   $('#mp').addEventListener('close', () => refocus(phoneOpen() ? '#phMap' : '#mapBtn'));

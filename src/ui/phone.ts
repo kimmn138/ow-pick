@@ -9,7 +9,7 @@ import { ROLE, josa } from '../core/ko.ts';
 import { type QuickTarget, type QuickTeam, applyPlan, applyTap, boardOrder, clearTeams, newMatch, planHero, tapHero, teamsEmpty } from '../core/quick.ts';
 import { SLOT_ROLES } from '../core/state.ts';
 import { tierLabel } from '../core/stats.ts';
-import type { GameData, GameResult, HeroId, MapId, Role, Side } from '../types.ts';
+import type { GameData, HeroId, MapId, Role, Side } from '../types.ts';
 import { avatar } from './art.ts';
 import { quickBanRecsHTML } from './banrec.ts';
 import { $, esc, fieldPlace, icon, nm } from './dom.ts';
@@ -143,7 +143,7 @@ function paintAwake(): void {
 
 // ── 뼈대 ────────────────────────────────────────────────────
 
-// 위에서부터 맵 · 되돌리기 · 닫기, 공수 · 내 역할, 두 팀 · 밴, 넣을 곳, 알림, 초상화 판, 결과 · 비우기, 그리고 추천 5명.
+// 위에서부터 맵 · 되돌리기 · 닫기, 공수 · 내 역할, 두 팀 · 밴, 넣을 곳, 알림, 초상화 판, 비우기, 그리고 추천 5명.
 // 추천은 화면 아래에 붙어 있어서 판을 스크롤해도 늘 보임. 넓은 화면(가로로 둔 휴대폰, 태블릿)은 두 열 (styles.css)
 const SKELETON = `<div class="phx">
 <header class="phd">
@@ -169,7 +169,6 @@ const SKELETON = `<div class="phx">
   <div id="phB"></div>
 </section>
 <footer class="qft phft">
-  <div class="qres" role="group" aria-labelledby="phResL"><span class="ql" id="phResL">결과</span><button type="button" class="win" data-phres="win">승리</button><button type="button" class="loss" data-phres="loss">패배</button><button type="button" class="draw" data-phres="draw">무승부</button></div>
   <button class="btn" type="button" data-ph="clear" title="두 팀과 밴을 비워요. 맵은 그대로예요">전체 비우기</button><button class="btn" type="button" data-ph="new" title="맵까지 모두 비워요">새 경기</button>
   <p class="fine" id="phAw"></p>
   <p class="fine">이 화면에서 바꾼 것은 이 기기에만 남아요. PC 화면과는 이어지지 않아요.</p>
@@ -213,7 +212,6 @@ function onClick(e: MouseEvent): void {
   } else if (ds.phside) setSide(ds.phside as Side);
   else if (ds.phrole) setRole(ds.phrole as Role);
   else if (ds.phrec) a.select(ds.phrec);
-  else if (ds.phres) say(a.record(ds.phres as GameResult));
   else
     switch (ds.ph) {
       case 'close':
