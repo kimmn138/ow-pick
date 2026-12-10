@@ -168,6 +168,15 @@ export interface State {
   tiers: RankTier[];
   /** 같이 큐를 돌리는 아군의 우리 팀 슬롯 번호(0~3), 최대 2개 */
   party: number[];
+  /** 파티원마다 주력 영웅과 필터 (PLAN 25장). 우리 팀 슬롯(0~3) 순서이고, 파티 표시가 없는 칸은 빈 설정.
+   *  파티 표시가 다른 칸으로 옮겨 가면(내 역할을 바꿀 때) 같이 옮기고, 표시를 풀면 지움 */
+  mates: Mate[];
+}
+
+/** 파티원 한 사람의 주력 영웅(별)과 '주력 영웅만' 필터. 나의 pool · poolOnly와 같은 뜻 (PLAN 25장) */
+export interface Mate {
+  pool: HeroId[];
+  only: boolean;
 }
 
 /** 점수 계산에 쓰는 데이터와 색인 */
@@ -211,7 +220,7 @@ export interface Eval {
 
 export type ScoreInput = Pick<State, 'map' | 'side' | 'allies' | 'enemies' | 'weights'>;
 export type RankInput = ScoreInput & Pick<State, 'role' | 'bans' | 'pool' | 'poolOnly'>;
-export type PartyInput = RankInput & Pick<State, 'party'>;
+export type PartyInput = RankInput & Pick<State, 'party' | 'mates'>;
 
 /** 상대를 모를 때 상대 팀에 나올 영웅 (시작 픽) */
 export interface Likely {
@@ -242,6 +251,8 @@ export interface Solo {
   cur: HeroId | null;
   /** 그 슬롯 역할 영웅을 점수 순으로. 지금 영웅도 들어 있음 */
   ranking: Eval[];
+  /** 보여 주고 추천하는 줄: 이 파티원이 '주력 영웅만'을 켰으면 주력 영웅과 지금 영웅만, 아니면 ranking 그대로 (순위 번호는 ranking 기준) */
+  visible: Eval[];
 }
 
 /** 내 역할을 바꿀 때 우리 팀에서 뺀 영웅 (내 역할과 겹쳐서). 그 역할로 되돌리면 다시 넣음. 저장하지 않음 */

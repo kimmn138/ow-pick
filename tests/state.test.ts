@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { partyCombos } from '../src/core/party.ts';
 import { computeRanking, indexData } from '../src/core/score.ts';
-import { EXAMPLE, changeRole, norm, normParty, summary } from '../src/core/state.ts';
-import type { Hero, MapRec, State } from '../src/types.ts';
+import { EXAMPLE, changeRole, noMate, noMates, norm, normParty, ourPools, summary } from '../src/core/state.ts';
+import type { Hero, HeroId, MapRec, Mate, State } from '../src/types.ts';
 import { SNAPSHOT, readJson } from './helpers.ts';
 
 const d = indexData(readJson<Hero[]>(SNAPSHOT, 'heroes.json'), readJson<MapRec[]>(SNAPSHOT, 'maps.json'));
@@ -176,5 +176,82 @@ describe('파티 표시 (PLAN 15장)', () => {
     expect(lines).toHaveLength(6);
     expect(lines[5]).toBe(`파티 조합: 나 ${d.by[top.picks[0].ev.id].name} · 탱커 ${d.by[top.picks[1].ev.id].name} (평균 ${top.score}점)`);
     expect(summary(s, d, visible, ['All']).split('\n')).toHaveLength(5);
+  });
+});
+
+describe('파티원 주력 영웅 (PLAN 25장)', () => {
+  const ex = (patch: Partial<State> = {}): State => ({ ...structuredClone(EXAMPLE), ...patch });
+  const X: Mate = { pool: ['tracer', 'genji'], only: true };
+  /** 슬롯 번호 → 설정, 나머지는 빈 설정 */
+  const at = (m: Record<number, Mate>): Mate[] => noMates().map((x, i) => m[i] ?? x);
+
+  it('정리: 4칸, 있는 영웅만 겹치지 않게, 파티 표시가 없는 칸은 비움', () => {
+    const raw = [{ pool: ['winston', 'winston', 'nope', 5, 'constructor'], only: 1 }, { pool: ['ana'], only: true }, 'x', null, { pool: ['ana'] }];
+    const s = norm({ ...structuredClone(EXAMPLE), party: [0], mates: raw }, d);
+    expect(s.mates).toEqual([{ pool: ['winston'], only: true }, noMate(), noMate(), noMate()]);
+    expect(norm({ ...structuredClone(EXAMPLE), party: [0, 1], mates: 'x' }, d).mates).toEqual(noMates());
+  });
+
+  it('파티원 설정이 없던 예전 저장값은 빈 설정', () => {
+    const old = { ...structuredClone(EXAMPLE), party: [0] } as Record<string, unknown>;
+    delete old.mates;
+    const s = norm(old, d);
+    expect(s.party).toEqual([0]);
+    expect(s.mates).toEqual(noMates());
+  });
+
+  it('저장된 상태에서 파티원 영웅이 맞는 칸으로 옮겨 가면 설정도 따라감 (예전 버전)', () => {
+    // 딜러 칸의 모이라와 지원 칸의 정크랫이 서로 맞는 칸으로: 정크랫(파티원)은 2번 → 1번
+    const s = norm({ ...structuredClone(EXAMPLE), allies: ['reinhardt', 'moira', 'junkrat', 'juno'], party: [2], mates: at({ 2: X }) }, d);
+    expect(s.allies).toEqual(['reinhardt', 'junkrat', 'moira', 'juno']);
+    expect(s.party).toEqual([1]);
+    expect(s.mates).toEqual(at({ 1: X }));
+  });
+
+  it('내 역할을 바꾸면 설정이 파티 표시를 따라감: 영웅이 다른 칸 번호로 옮겨 가도, 되돌려도', () => {
+    const s = ex({ role: 'support', allies: ['reinhardt', 'junkrat', 'genji', 'juno'], party: [2], mates: at({ 2: X }) });
+    const r1 = changeRole(s, d, 'tank');
+    expect(s.allies).toEqual(['genji', 'junkrat', null, 'juno']);
+    expect(s.party).toEqual([0]);
+    expect(s.mates).toEqual(at({ 0: X }));
+    changeRole(s, d, 'support', r1.bench);
+    expect(s.allies).toEqual(['reinhardt', 'junkrat', 'genji', 'juno']);
+    expect(s.party).toEqual([2]);
+    expect(s.mates).toEqual(at({ 2: X }));
+  });
+
+  it('영웅이 빠진 파티원(내 옛 역할 칸으로 옮김)과 그 영웅이 돌아올 때도 설정을 가지고 감', () => {
+    // 지원 → 탱커: 라인하르트(파티원)가 빠지고 그 파티원은 내 옛 역할(지원) 칸인 2번으로. 다시 지원으로 바꾸면 라인하르트와 함께 0번으로
+    const s = ex({ role: 'support', allies: ['reinhardt', 'junkrat', 'genji', 'juno'], party: [0], mates: at({ 0: X }) });
+    const r1 = changeRole(s, d, 'tank');
+    expect(r1.bench).toEqual([{ id: 'reinhardt', party: true }]);
+    expect(s.allies).toEqual(['genji', 'junkrat', null, 'juno']);
+    expect(s.party).toEqual([2]);
+    expect(s.mates).toEqual(at({ 2: X }));
+    changeRole(s, d, 'support', r1.bench);
+    expect(s.allies).toEqual(['reinhardt', 'junkrat', 'genji', 'juno']);
+    expect(s.party).toEqual([0]);
+    expect(s.mates).toEqual(at({ 0: X }));
+  });
+
+  it('두 파티원이 서로의 칸 번호로 옮겨 가도 설정이 섞이지 않음', () => {
+    // 지원 → 탱커: 겐지 파티원(Y)은 2번 → 0번, 라인하르트를 하던 파티원(X)은 영웅이 빠져 내 옛 역할(지원) 칸인 2번으로
+    const Y: Mate = { pool: ['sojourn'], only: false };
+    const s = ex({ role: 'support', allies: ['reinhardt', 'junkrat', 'genji', 'juno'], party: [0, 2], mates: at({ 0: X, 2: Y }) });
+    const r1 = changeRole(s, d, 'tank');
+    expect(s.allies).toEqual(['genji', 'junkrat', null, 'juno']);
+    expect(s.party).toEqual([0, 2]);
+    expect(s.mates).toEqual(at({ 0: Y, 2: X }));
+    changeRole(s, d, 'support', r1.bench);
+    expect(s.allies).toEqual(['reinhardt', 'junkrat', 'genji', 'juno']);
+    expect(s.party).toEqual([0, 2]);
+    expect(s.mates).toEqual(at({ 0: X, 2: Y }));
+  });
+
+  it('ourPools: 나와 표시한 파티원의 주력 영웅 (표시가 없는 칸의 설정은 빼고)', () => {
+    const m = at({ 0: { pool: ['winston', 'genji'], only: false }, 3: { pool: ['ana'], only: true } });
+    const got: HeroId[] = ourPools({ pool: ['genji'], party: [0], mates: m });
+    expect(got).toEqual(['genji', 'winston']);
+    expect(ourPools({ pool: [], party: [0, 3], mates: m })).toEqual(['winston', 'genji', 'ana']);
   });
 });

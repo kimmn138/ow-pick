@@ -1,15 +1,25 @@
 // 2·3인큐 조합: 나와 파티원이 함께 바꿀 영웅 조합을 모두 계산해 점수 순으로 냅니다. 공식은 docs/PLAN.md 15장.
 // 각자의 점수는 evalHero 그대로이고, 각자의 아군 = 파티가 아닌 아군 + 조합의 다른 파티원(나 포함)입니다.
 // 파티원 한 사람만 바꿀 때의 순위(soloRankings)는 21장입니다.
-import type { Combo, Eval, GameData, HeroId, PartyInput, PartyPick, Role, Solo } from '../types.ts';
+// 주력 영웅 필터는 나에게는 내 것(pool · poolOnly), 파티원에게는 그 파티원의 것(mates)을 씁니다(25장).
+// 파티원은 필터를 켜도 지금 영웅을 후보에 남깁니다(그대로 두는 조합과 '지금' 비교).
+import type { Combo, Eval, GameData, HeroId, Mate, PartyInput, PartyPick, Role, Solo } from '../types.ts';
 import { clamp, evalHero, fieldFor, pairVal, scoreOf, totalOf } from './score.ts';
-import { allyRoles } from './state.ts';
+import { allyRoles, noMate } from './state.ts';
 
 interface Member {
   slot: number | null;
   role: Role;
   cur: HeroId | null;
+  /** 이 사람의 주력 영웅과 필터 */
+  mate: Mate;
 }
+
+/** 이 파티원 슬롯의 설정 (없으면 빈 설정) */
+const mateAt = (s: Pick<PartyInput, 'mates'>, slot: number): Mate => s.mates?.[slot] ?? noMate();
+
+/** 이 사람의 필터를 지나는 영웅인지: 필터를 껐거나, 주력 영웅이거나, 지금 그 칸의 영웅 */
+const passes = (m: Member, id: HeroId) => !m.mate.only || m.mate.pool.includes(id) || id === m.cur;
 
 /** 조합 하나의 계산 중간값 */
 interface Row {
@@ -22,6 +32,8 @@ interface Row {
   team: string;
   /** 지금 영웅을 그대로 쓰는 파티원 수 */
   keeps: number;
+  /** 자기 주력 영웅(별)을 맡는 사람 수 (나 포함) */
+  favs: number;
   /** 내 영웅이 주력 영웅(별)이면 1 */
   mine: number;
   key: string;
@@ -30,8 +42,9 @@ interface Row {
 const order = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
 /** 팀 순서. a가 앞이면 양수: 평균 total ↓, 시즌 Meta 합 ↓, 팀 id 순 */
 const cmp = (a: Row, b: Row) => a.total - b.total || a.meta - b.meta || order(a.team, b.team);
-/** 같은 팀 안에서 누가 어느 영웅을 맡을지. a가 낫으면 양수: 지금 영웅을 그대로 쓰는 사람이 많은 쪽, 내가 주력 영웅을 맡는 쪽, id 순 */
-const pref = (a: Row, b: Row) => a.keeps - b.keeps || a.mine - b.mine || order(a.key, b.key);
+/** 같은 팀 안에서 누가 어느 영웅을 맡을지. a가 낫으면 양수: 지금 영웅을 그대로 쓰는 사람이 많은 쪽,
+ *  자기 주력 영웅을 맡는 사람이 많은 쪽, 내가 주력 영웅을 맡는 쪽, id 순 */
+const pref = (a: Row, b: Row) => a.keeps - b.keeps || a.favs - b.favs || a.mine - b.mine || order(a.key, b.key);
 
 /** 파티 조합을 점수 순으로 limit개, 그리고 기준선(파티원은 지금 영웅 그대로, 나만 고를 때 가장 좋은 조합).
  *  기준선은 파티원 슬롯이 모두 그 역할의 고를 수 있는 영웅일 때만 있음. 파티를 표시하지 않았으면 null */
@@ -39,15 +52,16 @@ export function partyCombos(d: GameData, s: PartyInput, limit = 5): { combos: Co
   const slots = s.party;
   if (!slots.length) return null;
   const ar = allyRoles(s.role);
-  const mem: Member[] = [{ slot: null, role: s.role, cur: null }, ...slots.map(i => ({ slot: i, role: ar[i], cur: s.allies[i] }))];
+  const mem: Member[] = [
+    { slot: null, role: s.role, cur: null, mate: { pool: s.pool, only: s.poolOnly } },
+    ...slots.map(i => ({ slot: i, role: ar[i], cur: s.allies[i], mate: mateAt(s, i) })),
+  ];
   const k = mem.length;
   /** 파티가 아닌 아군 (조합과 상관없이 고정) */
   const fixed = s.allies.map((a, i) => (slots.includes(i) ? null : a));
   const out = new Set<HeroId>([...s.bans, ...fixed.filter((x): x is HeroId => !!x)]);
-  // 후보: 나는 내 역할(주력 영웅 필터는 나에게만), 파티원은 그 슬롯 역할. 밴과 고정 아군은 빠짐
-  const cands = mem.map((m, j) =>
-    d.heroes.filter(h => h.role === m.role && !out.has(h.id) && (j > 0 || !s.poolOnly || s.pool.includes(h.id))).map(h => h.id),
-  );
+  // 후보: 나는 내 역할, 파티원은 그 슬롯 역할. 밴과 고정 아군은 빠지고, 필터를 켠 사람은 자기 주력 영웅만(파티원은 지금 영웅도)
+  const cands = mem.map(m => d.heroes.filter(h => h.role === m.role && !out.has(h.id) && passes(m, h.id)).map(h => h.id));
   const field = fieldFor(d, s) ?? undefined;
 
   // 조합과 상관없는 부분(상성·메타·맵, 고정 아군과의 시너지 합)은 영웅마다 한 번만
@@ -115,6 +129,7 @@ export function partyCombos(d: GameData, s: PartyInput, limit = 5): { combos: Co
           meta: ids.reduce((a, id) => a + d.by[id].meta, 0),
           team: hs.map(x => ids[x]).join(','),
           keeps,
+          favs: ids.reduce((a, id, x) => a + (mem[x].mate.pool.includes(id) ? 1 : 0), 0),
           mine: s.pool.includes(ids[0]) ? 1 : 0,
           key: ids.join(','),
         };
@@ -159,7 +174,8 @@ export function partyCombos(d: GameData, s: PartyInput, limit = 5): { combos: Co
  *  me = 내 카드의 영웅(고른 영웅, 없으면 1위). 없으면 null.
  *  파티원의 아군 = 나 + 다른 아군 3칸 (partyCombos에서 파티원의 아군과 같은 순서).
  *  후보 = 그 슬롯 역할 영웅 중 밴 · 다른 아군 · 나를 뺀 것. 지금 그 슬롯의 영웅도 들어감.
- *  주력 영웅 필터는 나에게만이라 쓰지 않음. 순서는 내 순위(computeRanking)와 같음: total ↓, 같으면 시즌 Meta score ↓ */
+ *  내 주력 영웅 필터는 쓰지 않고, 그 파티원이 필터를 켰으면 visible은 그 파티원의 주력 영웅과 지금 영웅만(PLAN 25장).
+ *  순서는 내 순위(computeRanking)와 같음: total ↓, 같으면 시즌 Meta score ↓ */
 export function soloRankings(d: GameData, s: PartyInput, me: HeroId | null): Solo[] {
   const ar = allyRoles(s.role);
   const field = fieldFor(d, s) ?? undefined;
@@ -174,6 +190,7 @@ export function soloRankings(d: GameData, s: PartyInput, me: HeroId | null): Sol
     ranking.forEach((r, i) => {
       r.rank = i + 1;
     });
-    return { slot, role: ar[slot], cur: s.allies[slot], ranking };
+    const m: Member = { slot, role: ar[slot], cur: s.allies[slot], mate: mateAt(s, slot) };
+    return { slot, role: m.role, cur: m.cur, ranking, visible: m.mate.only ? ranking.filter(r => passes(m, r.id)) : ranking };
   });
 }

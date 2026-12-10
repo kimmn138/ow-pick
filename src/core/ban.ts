@@ -5,10 +5,10 @@
 //  - 그 영웅의 역할에서 상대 빈 칸이 우리 빈 칸보다 많고 승률이 높을 때 (영웅 승률).
 //    예: 내가 딜러면 상대 딜러 칸은 2개, 우리 빈 딜러 칸은 1개라서 강한 딜러를 밴하면 상대가 더 많이 잃음
 // 다른 역할의 영웅은 두 팀 빈 칸에서 똑같이 빠지므로 승률만으로는 오르지 않습니다.
-// 후보에서 빼는 영웅: 이미 밴한 영웅, 두 팀에 넣은 영웅, 나, 내 주력 영웅(별).
+// 후보에서 빼는 영웅: 이미 밴한 영웅, 두 팀에 넣은 영웅, 나, 나와 파티원의 주력 영웅(별, 25장).
 import type { GameData, HeroId, State } from '../types.ts';
 import { likelyEnemies, pairVal } from './score.ts';
-import { MAX_BANS } from './state.ts';
+import { MAX_BANS, ourPools } from './state.ts';
 import { teamOf, winChance, winPrep } from './win.ts';
 
 /** 추천에 넣는 최소 오름폭(%p). 소수 첫째 자리로 반올림해 0.1%p가 안 되는 영웅은 뺌 */
@@ -32,7 +32,7 @@ export interface BanRec {
   pick: number;
 }
 
-export type BanInput = Pick<State, 'map' | 'bans' | 'enemies' | 'allies' | 'role' | 'pool'>;
+export type BanInput = Pick<State, 'map' | 'bans' | 'enemies' | 'allies' | 'role' | 'pool' | 'party' | 'mates'>;
 
 /** 밴 추천을 낼 때인지: 상대 팀이 비어 있고(밴 단계) 밴할 자리가 남았을 때 */
 export const banPhase = (s: Pick<State, 'enemies' | 'bans'>): boolean => !s.enemies.some(Boolean) && s.bans.length < MAX_BANS;
@@ -46,10 +46,11 @@ export function banRecs(d: GameData, s: BanInput, me: HeroId | null, n = BAN_REC
   const w0 = winPrep(d, s);
   const base = winChance(w0, team);
   const pick = new Map(likelyEnemies(d, s.map, s.bans).map(x => [x.id, x.pick]));
+  const mains = new Set(ourPools(s));
   const out: BanRec[] = [];
   for (const h of d.heroes) {
     const id = h.id;
-    if (s.bans.includes(id) || ours.includes(id) || s.enemies.includes(id) || s.pool.includes(id)) continue;
+    if (s.bans.includes(id) || ours.includes(id) || s.enemies.includes(id) || mains.has(id)) continue;
     const after = winChance(winPrep(d, { ...s, bans: [...s.bans, id] }), team);
     const gain = 100 * (after.p - base.p);
     if (!(gain >= MIN_GAIN)) continue;

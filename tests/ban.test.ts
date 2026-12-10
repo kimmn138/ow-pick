@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BAN_RECS, MIN_GAIN, banPhase, banRecs } from '../src/core/ban.ts';
 import { indexData, pairVal } from '../src/core/score.ts';
-import { EXAMPLE, MAX_BANS } from '../src/core/state.ts';
+import { EXAMPLE, MAX_BANS, noMates } from '../src/core/state.ts';
 import { teamOf, winChance, winPrep } from '../src/core/win.ts';
 import type { Hero, HeroId, MapRec, State } from '../src/types.ts';
 import { SNAPSHOT, readJson } from './helpers.ts';
@@ -60,6 +60,16 @@ describe('밴 추천 (PLAN 24장)', () => {
     expect(pooled.map(r => r.id)).toEqual(ids.filter(x => x !== top));
     // 주력 영웅은 후보에서만 빠지고 계산은 그대로
     pooled.forEach(r => expect(r.gain).toBeCloseTo(all.find(x => x.id === r.id)!.gain, 12));
+  });
+
+  it('파티원의 주력 영웅도 추천하지 않음: 파티 표시를 한 칸의 설정만 (PLAN 25장)', () => {
+    const all = banRecs(d, phase(), 'cassidy', 99).map(r => r.id);
+    const [a, b] = all;
+    const mates = noMates();
+    mates[0] = { pool: [a], only: false };
+    mates[3] = { pool: [b], only: true };
+    expect(banRecs(d, phase({ party: [0, 3], mates }), 'cassidy', 99).map(r => r.id)).toEqual(all.filter(x => x !== a && x !== b));
+    expect(banRecs(d, phase({ party: [3], mates }), 'cassidy', 99).map(r => r.id)).toEqual(all.filter(x => x !== b));
   });
 
   it('나와 우리 팀이 모두 비면 추천 없음 (두 팀 빈 칸을 같은 영웅들로 채워서 밴해도 50%)', () => {

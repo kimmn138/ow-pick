@@ -1,6 +1,7 @@
 // 화면 상태의 기본값, 저장된 상태 정리, 슬롯 규칙, 조합 복사 문구. 값은 프로토타입과 같습니다.
 // 파티 표시(party)와 그 규칙은 프로토타입에 없던 것입니다(PLAN 15장). 역할을 바꿀 때 겹치는 영웅을 빼는 규칙은 16장.
-import type { Benched, Combo, Eval, GameData, HeroId, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
+// 파티원마다의 주력 영웅(mates)은 25장: 파티 표시를 따라 옮겨 다닙니다.
+import type { Benched, Combo, Eval, GameData, HeroId, Mate, RankTier, Role, State, WeightKey, Weights } from '../types.ts';
 import { ROLE } from './ko.ts';
 import { clamp } from './score.ts';
 import { normTiers, tierLabel } from './stats.ts';
@@ -13,6 +14,11 @@ export const SLOT_ROLES: Role[] = ['tank', 'damage', 'damage', 'support', 'suppo
 
 /** 기본 가중치: 상성 40 · 메타 25 · 맵 20 · 시너지 15 */
 export const DEF_W: Weights = { counter: 40, meta: 25, map: 20, syn: 15 };
+
+/** 빈 파티원 설정 (주력 영웅 없음, 필터 꺼짐) */
+export const noMate = (): Mate => ({ pool: [], only: false });
+/** 우리 팀 4칸 모두 빈 파티원 설정 */
+export const noMates = (): Mate[] => Array.from({ length: 4 }, noMate);
 
 /** 예시 조합 (처음 열었을 때와 '예시 조합' 버튼) */
 export const EXAMPLE: State = {
@@ -29,6 +35,7 @@ export const EXAMPLE: State = {
   example: true,
   tiers: ['All'],
   party: [],
+  mates: noMates(),
 };
 
 /** 파티원으로 표시할 수 있는 아군 수 (3인큐 = 나 + 2명) */
@@ -68,6 +75,7 @@ export function norm(x: unknown, d: GameData): State {
   s.example = !!s.example;
   s.tiers = normTiers(s.tiers);
   s.party = normParty(s.party);
+  s.mates = normMates(s.mates, d);
   fixTeams(s, d);
   return s;
 }
@@ -76,6 +84,21 @@ export function norm(x: unknown, d: GameData): State {
 export function normParty(x: unknown): number[] {
   const ok = list<unknown>(x).filter((i): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < 4);
   return [...new Set(ok)].sort((a, b) => a - b).slice(0, MAX_PARTY);
+}
+
+/** 나와 파티원(표시한 칸)의 주력 영웅을 모두. 밴 추천에서 뺌 (PLAN 24 · 25장) */
+export const ourPools = (s: Pick<State, 'pool' | 'party' | 'mates'>): HeroId[] => [...new Set([...s.pool, ...s.party.flatMap(i => s.mates?.[i]?.pool ?? [])])];
+
+/** 파티원 설정 정리: 4칸, 주력 영웅은 있는 영웅만 겹치지 않게. 파티 표시가 없는 칸은 fixTeams가 비움 */
+function normMates(x: unknown, d: GameData): Mate[] {
+  const xs = list<unknown>(x);
+  return Array.from({ length: 4 }, (_, i) => {
+    const m = xs[i];
+    if (!m || typeof m !== 'object') return noMate();
+    const o = m as Record<string, unknown>;
+    const pool = list<unknown>(o.pool).filter((id): id is HeroId => typeof id === 'string' && Object.hasOwn(d.by, id));
+    return { pool: [...new Set(pool)], only: !!o.only };
+  });
 }
 
 /** 영웅을 슬롯 역할에 맞게 넣음. ids[i] = 지금 i번 칸의 영웅.
@@ -118,22 +141,30 @@ export interface RoleChange {
  *  옛 역할 칸 하나가 생깁니다. 없어지는 칸의 영웅은 우리 팀에서 빼서 bench에 두고(그 아군이 나와 역할을 맞바꾼 것으로 봄),
  *  새로 생긴 칸에는 전에 그 역할에서 뺀 영웅을 다시 넣습니다. 그래서 역할을 바꿨다가 되돌리면 우리 팀이 그대로 돌아옵니다.
  *  나머지 영웅은 칸의 역할이 그대로면 그 칸에 남고(placeTeam), 파티 표시는 그 영웅을 따라갑니다.
- *  파티원의 영웅을 뺐거나 파티원의 빈 칸이 없어지면 그 파티원은 내 옛 역할 칸으로 옮깁니다(역할 맞바꿈) */
+ *  파티원의 영웅을 뺐거나 파티원의 빈 칸이 없어지면 그 파티원은 내 옛 역할 칸으로 옮깁니다(역할 맞바꿈).
+ *  파티원 설정(mates: 주력 영웅)은 그 파티원의 표시를 따라 옮깁니다(PLAN 25장) */
 export function changeRole(s: State, d: GameData, role: Role, bench: readonly Benched[] = []): RoleChange {
   const old = s.role;
   const prev = allyRoles(old);
   const roles = allyRoles(role);
   const { slots, out } = placeTeam(d, s.allies, roles);
   const markedIds = new Set(s.party.map(i => s.allies[i]).filter((x): x is HeroId => !!x));
-  // 파티 표시: 영웅을 따라가거나 그 자리에 남음. 갈 곳이 없어진 파티원은 free (가고 싶은 칸 역할 순서)
+  // 파티 표시: 영웅을 따라가거나 그 자리에 남음. 갈 곳이 없어진 파티원은 free (가고 싶은 칸 역할 순서).
+  // from[x] = next[x] 표시가 있던 옛 칸 (파티원 설정을 옮길 때 씀)
   const next: number[] = [];
-  const free: Role[][] = [];
+  const from: number[] = [];
+  const free: { pref: Role[]; from: number }[] = [];
+  /** 옛 칸 i의 파티 표시를 새 칸 k에 둠 */
+  const mark = (k: number, i: number) => {
+    next.push(k);
+    from.push(i);
+  };
   for (const i of s.party) {
     const id = s.allies[i];
-    if (id && slots.includes(id)) next.push(slots.indexOf(id));
-    else if (id) free.push([old]);
-    else if (roles[i] === prev[i] && !slots[i] && !next.includes(i)) next.push(i);
-    else free.push([prev[i], old]);
+    if (id && slots.includes(id)) mark(slots.indexOf(id), i);
+    else if (id) free.push({ pref: [old], from: i });
+    else if (roles[i] === prev[i] && !slots[i] && !next.includes(i)) mark(i, i);
+    else free.push({ pref: [prev[i], old], from: i });
   }
   const empty = (r: Role) => roles.findIndex((x, i) => x === r && !slots[i] && !next.includes(i));
   // 새로 생긴 옛 역할 칸에 전에 뺀 그 역할 영웅을 다시 넣음. 밴됐거나 이미 우리 팀에 있는 영웅은 대기 목록에서 지움
@@ -150,39 +181,48 @@ export function changeRole(s: State, d: GameData, role: Role, bench: readonly Be
     back.push(b.id);
     // 파티원이던 영웅이 돌아오면 갈 곳이 없던 파티원 표시를 그 영웅에게 (역할을 되돌린 것)
     if (b.party && free.length) {
-      const j = free.findIndex(p => p.includes(old));
-      free.splice(j < 0 ? 0 : j, 1);
-      next.push(k);
+      const j = free.findIndex(p => p.pref.includes(old));
+      const [f] = free.splice(j < 0 ? 0 : j, 1);
+      mark(k, f.from);
     }
   }
-  for (const pref of free)
-    for (const r of pref) {
+  for (const f of free)
+    for (const r of f.pref) {
       const k = empty(r);
       if (k >= 0) {
-        next.push(k);
+        mark(k, f.from);
         break;
       }
     }
+  const mates = noMates();
+  next.forEach((k, x) => {
+    mates[k] = s.mates[from[x]] ?? noMate();
+  });
   s.role = role;
   s.allies = slots;
   s.party = normParty(next);
+  s.mates = mates;
   const benched = out.map(id => ({ id, party: markedIds.has(id) }));
   const ids = new Set(benched.map(b => b.id));
   return { out, back, bench: [...benched, ...keep.filter(b => !ids.has(b.id))].slice(0, 4) };
 }
 
 /** 저장된 상태의 팀을 슬롯 역할에 맞게 고침. 예전 버전은 역할을 바꾸면 영웅을 다른 역할 칸에 남겼음.
- *  파티 표시는 영웅을 따라가고, 빠진 영웅의 표시는 지움 */
+ *  파티 표시와 그 파티원 설정은 영웅을 따라가고, 빠진 영웅의 표시는 지움. 표시가 없는 칸의 파티원 설정도 지움 */
 function fixTeams(s: State, d: GameData): void {
   const { slots } = placeTeam(d, s.allies, allyRoles(s.role));
   const next: number[] = [];
+  const mates = noMates();
   for (const i of s.party) {
     const id = s.allies[i];
-    if (!id) next.push(i);
-    else if (slots.includes(id)) next.push(slots.indexOf(id));
+    const k = id ? slots.indexOf(id) : i;
+    if (k < 0) continue;
+    next.push(k);
+    mates[k] = s.mates[i] ?? noMate();
   }
   s.allies = slots;
   s.party = normParty(next);
+  s.mates = mates;
   s.enemies = placeTeam(d, s.enemies, SLOT_ROLES).slots;
 }
 

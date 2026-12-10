@@ -1,23 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { partyCombos, soloRankings } from '../src/core/party.ts';
 import { evalHero, fieldFor, indexData } from '../src/core/score.ts';
-import { EXAMPLE, allyRoles } from '../src/core/state.ts';
-import type { Hero, HeroId, MapRec, PartyInput, State } from '../src/types.ts';
+import { EXAMPLE, allyRoles, noMates } from '../src/core/state.ts';
+import type { Hero, HeroId, MapRec, Mate, PartyInput, State } from '../src/types.ts';
 import { SNAPSHOT, readJson } from './helpers.ts';
 
 const d = indexData(readJson<Hero[]>(SNAPSHOT, 'heroes.json'), readJson<MapRec[]>(SNAPSHOT, 'maps.json'));
 /** 예시 조합 (남극 반도 · 공격 · 딜러, 우리 팀 라인하르트 · 정크랫 · 모이라 · 주노) */
 const example = (patch: Partial<State> = {}): State => ({ ...structuredClone(EXAMPLE), ...patch });
+/** 파티원 설정: 슬롯 번호 → 주력 영웅. only = '주력 영웅만' */
+const mates = (pools: Record<number, HeroId[]>, only = true): Mate[] => noMates().map((m, i) => (pools[i] ? { pool: pools[i], only } : m));
 
-/** 비교 기준: 모든 조합을 evalHero로 하나씩 계산하고, 같은 팀(같은 역할끼리 영웅만 맞바꾼 것)은 하나로 묶음 */
+/** 비교 기준: 모든 조합을 evalHero로 하나씩 계산하고, 같은 팀(같은 역할끼리 영웅만 맞바꾼 것)은 하나로 묶음.
+ *  주력 영웅 필터: 나는 내 것, 파티원은 그 파티원의 것(지금 영웅은 남김) */
 function brute(s: PartyInput) {
   const ar = allyRoles(s.role);
   const roles = [s.role, ...s.party.map(i => ar[i])];
   const fixed = s.allies.map((a, i) => (s.party.includes(i) ? null : a));
   const field = fieldFor(d, s) ?? undefined;
-  const cands = roles.map((r, j) =>
-    d.heroes.filter(h => h.role === r && !s.bans.includes(h.id) && !fixed.includes(h.id) && (j > 0 || !s.poolOnly || s.pool.includes(h.id))).map(h => h.id),
-  );
+  const allowed = (j: number, id: HeroId) => {
+    if (j === 0) return !s.poolOnly || s.pool.includes(id);
+    const slot = s.party[j - 1];
+    const m = s.mates[slot];
+    return !m.only || m.pool.includes(id) || id === s.allies[slot];
+  };
+  const cands = roles.map((r, j) => d.heroes.filter(h => h.role === r && !s.bans.includes(h.id) && !fixed.includes(h.id) && allowed(j, h.id)).map(h => h.id));
   const alliesOf = (ids: HeroId[], x: number) => {
     const put = (a: HeroId | null, i: number) => {
       const y = s.party.indexOf(i);
@@ -51,6 +58,11 @@ describe('파티 조합: 모든 조합을 evalHero로 직접 계산한 것과 �
     ['3인큐 · 같은 역할(딜러) 파티원 + 지원', { party: [1, 2] }],
     ['2인큐 · 시작 픽(상대 없음)', { party: [3], enemies: [null, null, null, null, null] }],
     ['2인큐 · 우리 팀 빈칸, 맵 없음', { party: [1], allies: [null, null, null, null], map: '' }],
+    ['2인큐 · 탱커 파티원은 주력 영웅만 (PLAN 25장)', { party: [0], mates: mates({ 0: ['winston', 'sigma', 'ana'] }) }],
+    [
+      '3인큐 · 나와 딜러 · 지원 파티원 모두 주력 영웅만 (PLAN 25장)',
+      { party: [1, 2], pool: ['reaper', 'genji', 'tracer'], poolOnly: true, mates: mates({ 1: ['genji', 'sojourn'], 2: ['kiriko'] }) },
+    ],
   ];
   for (const [name, patch] of cases)
     it(name, () => {
@@ -97,7 +109,7 @@ describe('파티 조합 규칙', () => {
     expect(all.some(c => c.picks.some(p => p.ev.id === 'junkrat'))).toBe(true);
   });
 
-  it('주력 영웅 필터는 나에게만', () => {
+  it('내 주력 영웅 필터는 나에게만 (파티원은 그 파티원의 필터, PLAN 25장)', () => {
     const s = example({ party: [2], pool: ['reaper', 'genji', 'ana'], poolOnly: true });
     const all = partyCombos(d, s, 10000)!.combos;
     expect(new Set(all.map(c => c.picks[0].ev.id))).toEqual(new Set(['reaper', 'genji']));
@@ -193,5 +205,54 @@ describe('파티원 혼자 바꿀 때 (PLAN 21장)', () => {
     const top = sup.ranking[0];
     expect(top.det.exp).toBe(true);
     expect(top).toEqual({ ...evalHero(d, { ...s, allies: ['cassidy', 'reinhardt', 'junkrat', 'moira', null] }, top.id, fieldFor(d, s)!), rank: 1 });
+  });
+});
+
+describe('파티원 주력 영웅 (PLAN 25장)', () => {
+  const members = (s: State) => new Set(partyCombos(d, s, 10000)!.combos.map(c => c.picks[1].ev.id));
+
+  it('필터를 켠 파티원은 주력 영웅과 지금 영웅 중에서만. 기준선(파티원은 지금 영웅 그대로)은 그대로', () => {
+    const s = example({ party: [0], mates: mates({ 0: ['winston', 'sigma', 'ana'] }) });
+    expect(members(s)).toEqual(new Set(['winston', 'sigma', 'reinhardt']));
+    expect(partyCombos(d, s)!.base).toEqual(partyCombos(d, example({ party: [0] }))!.base);
+  });
+
+  it('필터를 끄면 주력 영웅이 있어도 모든 영웅 (주력 영웅이 없을 때와 같음)', () => {
+    const s = example({ party: [0], mates: mates({ 0: ['winston'] }, false) });
+    expect(partyCombos(d, s, 50)).toEqual(partyCombos(d, example({ party: [0] }), 50));
+  });
+
+  it('그 슬롯 역할 주력 영웅이 없으면 지금 영웅만, 슬롯도 비었으면 조합이 없음', () => {
+    expect(members(example({ party: [0], mates: mates({ 0: ['ana'] }) }))).toEqual(new Set(['reinhardt']));
+    const empty = example({ party: [0], allies: [null, 'junkrat', 'moira', 'juno'], mates: mates({ 0: ['ana'] }) });
+    expect(partyCombos(d, empty)).toEqual({ combos: [], base: null });
+    expect(soloRankings(d, empty, 'cassidy')[0].visible).toEqual([]);
+  });
+
+  it('같은 역할 두 사람이 맡을 영웅: 자기 주력 영웅을 맡는 사람이 많은 쪽, 같으면 내가 주력 영웅을 맡는 쪽', () => {
+    // 딜러 파티원 슬롯을 비워서(지금 영웅 없음) '지금 영웅 그대로'가 순서를 정하지 않게
+    const base = { party: [1], allies: ['reinhardt', null, 'moira', 'juno'] } satisfies Partial<State>;
+    const top0 = partyCombos(d, example(base))!.combos[0];
+    const [x, y] = top0.picks.map(p => p.ev.id);
+    const top1 = partyCombos(d, example({ ...base, mates: mates({ 1: [x] }, false) }))!.combos[0];
+    expect(teamOf(top1)).toBe(teamOf(top0));
+    expect(top1.picks.map(p => p.ev.id)).toEqual([y, x]);
+    // 나도 x가 주력 영웅이면 한 사람씩 같으므로 내가 x
+    const top2 = partyCombos(d, example({ ...base, pool: [x], mates: mates({ 1: [x] }, false) }))!.combos[0];
+    expect(top2.picks.map(p => p.ev.id)).toEqual([x, y]);
+  });
+
+  it('혼자 바꿀 때: visible은 주력 영웅과 지금 영웅만, ranking과 순위 번호는 그대로', () => {
+    const s = example({ party: [0, 2], mates: mates({ 0: ['winston', 'sigma'], 2: ['kiriko'] }) });
+    const [tank, sup] = soloRankings(d, s, 'cassidy');
+    const [tank0, sup0] = soloRankings(d, example({ party: [0, 2] }), 'cassidy');
+    expect(tank0.visible).toEqual(tank0.ranking);
+    expect(tank.ranking).toEqual(tank0.ranking);
+    expect(sup.ranking).toEqual(sup0.ranking);
+    expect(tank.visible).toEqual(tank0.ranking.filter(r => ['winston', 'sigma', 'reinhardt'].includes(r.id)));
+    expect(sup.visible.map(r => r.id).sort()).toEqual(['kiriko', 'moira']);
+    // 필터는 그 파티원에게만: 다른 파티원 설정을 꺼도 이 파티원은 그대로
+    const [, sup1] = soloRankings(d, example({ party: [0, 2], mates: mates({ 2: ['kiriko'] }) }), 'cassidy');
+    expect(sup1.visible).toEqual(sup.visible);
   });
 });
