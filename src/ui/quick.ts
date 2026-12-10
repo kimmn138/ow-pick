@@ -3,7 +3,9 @@
 // Chrome · Edge는 항상 위에 뜨는 문서 PiP 창(Document Picture-in-Picture), 다른 브라우저는 팝업 창으로 엽니다.
 // 둘 다 이 탭이 만든 빈 문서라서 스타일시트와 SVG 아이콘을 복사해 넣고, 마크업은 이 탭의 그리기 함수를 그대로 씁니다.
 // 게임 화면을 읽거나 게임에 입력을 보내는 일은 하지 않습니다. 영웅은 사람이 칩니다.
+// 게임 창을 오가면 입력기가 영문으로 바뀌므로, 입력칸에 영문 글자가 들어오면 두벌식 자리의 한글로 바꿉니다(PLAN 23장).
 import { ctx } from '../ctx.ts';
+import { dropLastKey, toHangul } from '../core/hangul.ts';
 import { ROLE, josa } from '../core/ko.ts';
 import { type Plan, type QuickTarget, type QuickTeam, applyPlan, clearTeams, newMatch, planHero, teamsEmpty } from '../core/quick.ts';
 import { fold, heroNames, search } from '../core/search.ts';
@@ -57,6 +59,8 @@ interface Quick {
   pending: { id: HeroId; team: QuickTeam; slots: number[] } | null;
   /** 마지막으로 한 일의 알림 */
   msg: string;
+  /** 영문 글자를 한글로 바꾼 직후의 입력칸 값. 입력칸이 이 값이면 백스페이스가 입력기처럼 낱자 하나씩 지움 */
+  conv: string | null;
 }
 
 let q: Quick | null = null;
@@ -96,7 +100,7 @@ export async function openQuick(act: QuickActions): Promise<'pip' | 'popup' | 'o
   }
   win ??= window.open('', 'owpick-quick', `popup,width=${WIN.width},height=${WIN.height}`);
   if (!win) return 'blocked';
-  q = { win, doc: win.document, act, target: 'enemies', cands: [], hi: 0, pending: null, msg: '' };
+  q = { win, doc: win.document, act, target: 'enemies', cands: [], hi: 0, pending: null, msg: '', conv: null };
   build(q);
   renderQuick();
   focusInput();
@@ -121,8 +125,10 @@ function build(x: Quick): void {
   installImageFallback(doc);
 
   const input = qInput(x);
-  input.addEventListener('input', () => {
+  input.addEventListener('input', e => {
     if (q !== x) return;
+    // 한글 입력기로 조합 중인 글자는 건드리지 않음
+    if (!(e as InputEvent).isComposing) korean(x, input);
     x.pending = null;
     x.msg = '';
     refreshCands();
@@ -191,11 +197,25 @@ const SKELETON = `
 </section>
 <footer class="qft">
   <button class="btn" type="button" data-q="undo">되돌리기</button><button class="btn" type="button" data-q="clear" title="두 팀과 밴을 비워요. 맵은 그대로예요">전체 비우기</button><button class="btn" type="button" data-q="new" title="맵까지 모두 비워요">새 경기</button>
-  <p class="fine">Enter 넣기 · ↑↓ 고르기 · Esc 지우기 · Ctrl+Z 되돌리기</p>
+  <p class="fine">Enter 넣기 · ↑↓ 고르기 · Esc 지우기 · Ctrl+Z 되돌리기 · 영문 자판으로 쳐도 한글</p>
 </footer>`;
 
 const qInput = (x: Quick) => x.doc.getElementById('qQ') as HTMLInputElement;
 const el = (x: Quick, id: string) => x.doc.getElementById(id)!;
+
+/** 영문 자판으로 친 글자를 두벌식 한글로 (PLAN 23장). 커서 앞과 뒤를 따로 바꿔 커서 자리를 지킴 */
+function korean(x: Quick, input: HTMLInputElement): void {
+  const v = input.value;
+  if (!/[A-Za-z]/.test(v)) {
+    x.conv = null;
+    return;
+  }
+  const at = input.selectionStart ?? v.length;
+  const head = toHangul(v.slice(0, at));
+  input.value = head + toHangul(v.slice(at));
+  input.setSelectionRange(head.length, head.length);
+  x.conv = input.value;
+}
 
 function focusInput(): void {
   // 창이 스크롤되지 않게: 입력칸은 늘 위쪽에 있음
@@ -322,6 +342,17 @@ function onKeyDown(e: KeyboardEvent): void {
   const input = qInput(q);
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   const n = q.pending ? q.pending.slots.length : q.cands.length;
+  // 영문 자판으로 친 한글: 백스페이스는 입력기처럼 낱자 하나 (커서가 끝에 있을 때)
+  const v = input.value;
+  if (e.key === 'Backspace' && plain && !e.shiftKey && v && v === q.conv && input.selectionStart === v.length && input.selectionEnd === v.length) {
+    e.preventDefault();
+    input.value = dropLastKey(v);
+    q.conv = input.value || null;
+    q.pending = null;
+    q.msg = '';
+    refreshCands();
+    return;
+  }
   if (plain && /^[1-9]$/.test(e.key)) {
     // 바꿀 영웅 고르는 중이면 그 번호, 입력칸이 비었으면 넣을 곳(1 상대 · 2 우리 · 3 밴)
     if (q.pending) {
