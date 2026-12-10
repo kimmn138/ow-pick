@@ -1,11 +1,12 @@
 // 추천 순위 목록. 내 카드를 누르면 열리는 추천 목록(PLAN 16장) 안에 있습니다. 줄 모양은 프로토타입과 같고 아바타를 더했습니다.
 // 상대가 없을 때(시작 픽)는 제목만 바뀝니다. 파티를 고르면 위에 조합 추천이 있고, 그 아래 '혼자 바꿀 때'에서
-// 나와 파티원 중 한 사람을 골라 그 사람만 바꿀 때의 순위를 봅니다(PLAN 21장).
+// 나와 파티원 중 한 사람을 골라 그 사람만 바꿀 때의 순위를 봅니다(PLAN 21장). 줄마다 그 영웅을 고를 때의 예상 승률(22장).
 import { ctx } from '../ctx.ts';
 import { ROLE } from '../core/ko.ts';
 import type { Eval, Solo } from '../types.ts';
 import { avatar } from './art.ts';
 import { $, chipsHTML, esc, icon, nm, tierB } from './dom.ts';
+import { wcHTML, wcLabel, winFor } from './win.ts';
 
 /** 처음에 보이는 줄 수 */
 const TOP = 8;
@@ -61,11 +62,12 @@ function renderMine(f: Eval | null): void {
       const st = r.det.st;
       const on = S.pool.includes(r.id);
       const cur = !!f && f.id === r.id;
-      return `<li class="row${cur ? ' sel' : ''}"><button class="rb" data-pick="${r.id}"${cur ? ' aria-current="true"' : ''} aria-label="${esc(h.name)} ${r.score}점, 내 픽으로 보기">
+      const w = winFor(r.id);
+      return `<li class="row${cur ? ' sel' : ''}"><button class="rb" data-pick="${r.id}"${cur ? ' aria-current="true"' : ''} aria-label="${esc(h.name)} ${r.score}점${wcLabel(w)}, 내 픽으로 보기">
       <span class="no">${r.rank}</span>${avatar(r.id)}
       <span class="who"><b>${esc(h.name)}</b>${tierB('시즌', h.tier)}${st ? tierB('맵', st[0]) : ''}</span>
       <span class="bar"><i style="width:${r.score}%"></i></span><span class="sc">${r.score}</span>
-      <span class="why">${chipsHTML(r, 3)}</span>
+      <span class="why">${wcHTML(w)}${chipsHTML(r, 3)}</span>
     </button><button class="star" data-star="${r.id}" aria-pressed="${on}" aria-label="${esc(h.name)} 주력 영웅 ${on ? '해제' : '표시'}"><svg aria-hidden="true"><use href="#i-star"/></svg></button></li>`;
     })
     .join('');
@@ -74,7 +76,7 @@ function renderMine(f: Eval | null): void {
 
 /** 파티원 한 사람의 순위: 지금 영웅은 '지금' 표시, 다른 영웅은 지금보다 몇 점인지. 누르면 그 파티원 슬롯에 넣음 */
 function renderMate(x: Solo): void {
-  const { d, showAll } = ctx;
+  const { d, showAll, focus } = ctx;
   if (!x.ranking.length) {
     $('#rank').innerHTML = `<li class="empty">넣을 수 있는 ${ROLE[x.role]} 영웅이 없습니다. 밴 목록을 확인하세요.</li>`;
     $('#more').hidden = true;
@@ -90,6 +92,8 @@ function renderMate(x: Solo): void {
       const st = r.det.st;
       const now = r === cur;
       const gain = cur && !now ? r.score - cur.score : null;
+      // 나는 내 카드의 영웅 그대로, 이 파티원 슬롯에만 이 영웅
+      const w = winFor(focus?.id ?? null, new Map([[x.slot, r.id]]));
       const diff =
         gain === null
           ? ''
@@ -97,9 +101,9 @@ function renderMate(x: Solo): void {
       const body = `<span class="no">${r.rank}</span>${avatar(r.id)}
       <span class="who"><b>${esc(h.name)}</b>${now ? '<span class="mtag">지금</span>' : ''}${tierB('시즌', h.tier)}${st ? tierB('맵', st[0]) : ''}</span>
       <span class="bar"><i style="width:${r.score}%"></i></span><span class="sc">${r.score}</span>
-      <span class="why">${diff}${chipsHTML(r, 3)}</span>`;
+      <span class="why">${wcHTML(w)}${diff}${chipsHTML(r, 3)}</span>`;
       if (now) return `<li class="row sel"><div class="rb" aria-current="true">${body}</div></li>`;
-      const label = `${esc(h.name)} ${r.score}점${gain === null ? '' : gain ? `, 지금보다 ${gain > 0 ? gain + '점 높음' : -gain + '점 낮음'}` : ', 지금과 같은 점수'}, ${ROLE[x.role]} 파티원 슬롯에 넣기`;
+      const label = `${esc(h.name)} ${r.score}점${wcLabel(w)}${gain === null ? '' : gain ? `, 지금보다 ${gain > 0 ? gain + '점 높음' : -gain + '점 낮음'}` : ', 지금과 같은 점수'}, ${ROLE[x.role]} 파티원 슬롯에 넣기`;
       return `<li class="row"><button class="rb" data-mate="${x.slot}" data-mhero="${r.id}" aria-label="${label}">${body}</button></li>`;
     })
     .join('');

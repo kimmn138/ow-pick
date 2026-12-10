@@ -12,6 +12,7 @@ import { tierLabel } from '../core/stats.ts';
 import type { GameData, HeroId, MapId, Role, Side } from '../types.ts';
 import { avatar, installImageFallback } from './art.ts';
 import { chipsHTML, esc, icon, nm } from './dom.ts';
+import { pct, wcLabel, winFor } from './win.ts';
 
 /** 작은 창이 이 탭에 맡기는 일 (app.ts가 엶. ui는 app.ts를 가져오지 않으므로 열 때 넘겨받음) */
 export interface QuickActions {
@@ -574,7 +575,8 @@ function paintRecs(): void {
     ? rows
         .map(r => {
           const cur = !!focus && focus.id === r.id;
-          return `<li><button type="button" class="qr${cur ? ' on' : ''}" data-qpick="${r.id}"${cur ? ' aria-current="true"' : ''} aria-label="${nm(r.id)} ${r.score}점, 내 픽으로 보기"><span class="no">${r.rank}</span>${avatar(r.id, 's')}<span class="who"><b>${nm(r.id)}</b><span class="why">${chipsHTML(r, 2)}</span></span><span class="sc">${r.score}</span></button></li>`;
+          const w = winFor(r.id);
+          return `<li><button type="button" class="qr${cur ? ' on' : ''}" data-qpick="${r.id}"${cur ? ' aria-current="true"' : ''} aria-label="${nm(r.id)} ${r.score}점${wcLabel(w)}, 내 픽으로 보기"><span class="no">${r.rank}</span>${avatar(r.id, 's')}<span class="who"><span class="qn"><b>${nm(r.id)}</b>${w ? `<small>예상 승률 ${pct(w)}%</small>` : ''}</span><span class="why">${chipsHTML(r, 2)}</span></span><span class="sc">${r.score}</span></button></li>`;
         })
         .join('')
     : `<li class="fine">추천할 영웅이 없어요. 밴이나 주력 영웅 필터를 확인해 주세요.</li>`;

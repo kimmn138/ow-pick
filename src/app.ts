@@ -6,6 +6,7 @@ import { partyCombos, soloRankings } from './core/party.ts';
 import { computeRanking, focusRow, indexData } from './core/score.ts';
 import { DEF_W, EXAMPLE, KEY, type RoleChange, changeRole, norm, normParty, summary } from './core/state.ts';
 import { mergeTiers, sameTiers, toggleTier, withStats } from './core/stats.ts';
+import { winPrep } from './core/win.ts';
 import { loadStats } from './data/load.ts';
 import type { HeroId, RankTier, Role, Side, TierStats, WeightKey } from './types.ts';
 import { renderBoard, syncMeBtn } from './ui/board.ts';
@@ -75,6 +76,7 @@ export function render(): void {
   ctx.ranking = ranking;
   ctx.visible = visible;
   ctx.field = field;
+  ctx.win = winPrep(ctx.d, ctx.S);
   ctx.party = partyCombos(ctx.d, ctx.S);
   const f = focusRow(visible, ctx.S.sel);
   ctx.focus = f;

@@ -5,6 +5,7 @@ import { pairVal } from '../core/score.ts';
 import type { Combo, HeroId, PartyPick } from '../types.ts';
 import { avatar } from './art.ts';
 import { $, nm } from './dom.ts';
+import { pct, wcLabel, winFor } from './win.ts';
 
 /** '나' 또는 파티원의 역할 이름 */
 const who = (p: PartyPick) => (p.slot === null ? '나' : ROLE[p.role]);
@@ -33,10 +34,14 @@ function pairChips(c: Combo): string {
     .join('');
 }
 
+/** 이 조합을 적용했을 때의 예상 승률 (PLAN 22장): 나 + 파티원 슬롯을 조합대로 바꾼 우리 팀 */
+const comboWin = (c: Combo) => winFor(c.picks[0].ev.id, new Map(c.picks.slice(1).map(p => [p.slot!, p.ev.id])));
+
 function comboHTML(c: Combo, i: number): string {
   const chips = pairChips(c);
-  const label = `${i + 1}위 조합 적용: ${c.picks.map(p => `${who(p)} ${nm(p.ev.id)}`).join(', ')}`;
-  return `<li class="cmb${i === 0 ? ' top' : ''}"><span class="no">${i + 1}</span><div class="cms">${c.picks.map(memberHTML).join('')}</div><div class="cav"><p class="cs"><small>평균</small><b>${c.score}</b></p><button class="btn cap" data-combo="${i}" aria-label="${label}">적용</button></div>${chips ? `<div class="why">${chips}</div>` : ''}</li>`;
+  const w = comboWin(c);
+  const label = `${i + 1}위 조합 적용: ${c.picks.map(p => `${who(p)} ${nm(p.ev.id)}`).join(', ')}${wcLabel(w)}`;
+  return `<li class="cmb${i === 0 ? ' top' : ''}"><span class="no">${i + 1}</span><div class="cms">${c.picks.map(memberHTML).join('')}</div><div class="cav"><p class="cs"><small>평균</small><b>${c.score}</b></p>${w ? `<p class="cwc">예상 승률 <b>${pct(w)}%</b></p>` : ''}<button class="btn cap" data-combo="${i}" aria-label="${label}">적용</button></div>${chips ? `<div class="why">${chips}</div>` : ''}</li>`;
 }
 
 export function renderCombos(): void {

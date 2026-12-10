@@ -1,5 +1,6 @@
 // 화면 전체가 함께 쓰는 상태. 프로토타입 스크립트의 클로저 변수(H, by, S, ranking, visible, hist, pick …)를 한곳에 모았습니다.
 import { EXAMPLE } from './core/state.ts';
+import type { WinPrep } from './core/win.ts';
 import type { Benched, Combo, DataMeta, Eval, GameData, HeroBase, HeroId, Likely, MapBase, RankTier, Role, Solo, State } from './types.ts';
 
 export type Team = 'allies' | 'enemies' | 'bans';
@@ -34,6 +35,8 @@ export interface Ctx {
   soloTab: number | null;
   /** 내 카드와 운영법 패널에 보이는 영웅 */
   focus: Eval | null;
+  /** 예상 승률 준비물 (PLAN 22장). 다시 그릴 때마다 만듦. 데이터를 받기 전이면 null */
+  win: WinPrep | null;
   showAll: boolean;
   /** 추천 목록(내 카드를 누르면 열림)이 열려 있는지. 저장하지 않음 */
   rkOpen: boolean;
@@ -62,6 +65,7 @@ export const ctx: Ctx = {
   solos: [],
   soloTab: null,
   focus: null,
+  win: null,
   showAll: false,
   rkOpen: false,
   bench: [],

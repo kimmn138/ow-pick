@@ -10,6 +10,7 @@ import { avatar } from './art.ts';
 import { pairHTML } from './body.ts';
 import { $, esc, fieldPlace, lastName, names, nm, tierB } from './dom.ts';
 import { statsBasis } from './stamp.ts';
+import { winBlockHTML, winFor } from './win.ts';
 
 const OWC = 'https://scarf005.github.io/owc/';
 
@@ -255,9 +256,11 @@ export function renderPanel(f: Eval | null): void {
     if (det.rec && det.rec[1]) mapHTML += `<p class="recs">${esc(det.rec[1])}</p>`;
   }
   const owcUrl = `${OWC}?view=matchups&hero=${encodeURIComponent(c)}${m ? '&map=' + encodeURIComponent(m.id) : ''}`;
+  const w = winFor(c);
   P.innerHTML = `<header class="ph"><div class="phn">${avatar(c, 'l')}<div><p class="lab">운영법 · ${ROLE[h.role]} · 전체 ${f.rank}위</p><h2 class="disp">${esc(h.name)}</h2></div></div><div class="big">${f.score}<small>점</small></div></header>
     <div class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}</div>
     <div class="brk">${breakdownHTML(f)}</div>
+    ${w ? `<h3>예상 승률</h3>${winBlockHTML(w)}` : ''}
     <h3>게임 플랜</h3>${planHTML(f)}
     <h3>${muTitle}</h3>${muHTML}
     <h3>아군과의 호흡</h3>${syHTML}

@@ -8,6 +8,7 @@ import { MAX_BANS, MAX_PARTY, SLOT_ROLES, allyRoles } from '../core/state.ts';
 import type { Eval, HeroId, Role } from '../types.ts';
 import { avatar, mapBackdrop, mapThumb } from './art.ts';
 import { $, $$, esc, fieldPlace, icon, nm, tierB } from './dom.ts';
+import { pct, wcLabel, winFor } from './win.ts';
 
 function slotHTML(team: 'allies' | 'enemies', i: number, id: HeroId | null, role: Role, f: Eval | null): string {
   const d = ctx.d;
@@ -37,7 +38,7 @@ function heroLine(label: string, items: Rated[]): string {
 }
 
 const meLabel = (f: Eval | null, lab: string) =>
-  `${f ? `${ctx.d.by[f.id].name} ${f.score}점, ` : ''}${lab}. 추천 영웅 목록 ${ctx.rkOpen ? '닫기' : '열기'}`;
+  `${f ? `${ctx.d.by[f.id].name} ${f.score}점${wcLabel(winFor(f.id))}, ` : ''}${lab}. 추천 영웅 목록 ${ctx.rkOpen ? '닫기' : '열기'}`;
 
 /** 내 카드: 우리 팀 줄 안의 내 자리. 고른 영웅(없으면 1위)의 점수, 시즌·맵 등급, 누구에게 유리·불리한지, 누구와 시너지가 좋은지 */
 function meHTML(f: Eval | null): string {
@@ -61,8 +62,10 @@ function meHTML(f: Eval | null): string {
   const syn = f.det.allies.filter((a): a is Rated => a.v !== null && a.v >= 0.5).sort((a, b) => b.v - a.v);
   const lines = heroLine('유리', good) + heroLine('불리', bad) + heroLine('시너지', syn);
   const note = field ? `<span class="mnote">상대를 넣기 전이라 ${esc(fieldPlace().at)} 자주 나오는 영웅 기준이에요.</span>` : '';
+  // 예상 승률 (PLAN 22장): 이 영웅을 고를 때 우리 팀 전체의 추정치
+  const w = winFor(f.id);
   return open(
-    `<span class="meh">${avatar(f.id, 'l')}<span class="men">${esc(h.name)}</span><span class="mes"><b>${f.score}</b><small>점</small></span></span>` +
+    `<span class="meh">${avatar(f.id, 'l')}<span class="men">${esc(h.name)}</span><span class="mes"><b>${f.score}</b><small>점</small>${w ? `<span class="mwc">예상 승률 <strong>${pct(w)}%</strong></span>` : ''}</span></span>` +
       `<span class="badges">${tierB('시즌', h.tier)}${st ? tierB('이 맵', st[0]) : ''}${f.det.rec ? '<span class="chip o1">나무위키 맵 추천</span>' : ''}</span>` +
       (lines || note ? `<span class="mrs" id="meInfo">${lines}${note}</span>` : ''),
     !!(lines || note),

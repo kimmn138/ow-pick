@@ -171,6 +171,9 @@ img.mart{object-fit:cover}
 .meh{display:flex;align-items:center;gap:12px}
 .men{flex:1;font:400 clamp(26px,2.4vw,34px)/1.05 "Black Han Sans",sans-serif}
 .mes{white-space:nowrap}.mes b{font:400 clamp(34px,3.2vw,44px)/1 "Black Han Sans",sans-serif;color:var(--org)}.mes small{font-size:14px;color:var(--mute);margin-left:2px}
+.mes{text-align:right}
+/* 예상 승률 (PLAN 22장): 내 카드는 점수 아래, 목록 줄은 이유 칩 앞, 조합은 평균 점수 아래 */
+.mwc{display:block;margin-top:5px;font-size:13px;font-weight:700;color:var(--mute)}.mwc strong{color:var(--ink);font-weight:800}
 .badges{display:flex;flex-wrap:wrap;gap:5px}
 .mrs{display:grid;gap:4px}
 .mer{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;font-size:13px}
@@ -204,6 +207,7 @@ img.mart{object-fit:cover}
 .row:first-child .bar i{background:var(--org)}
 .sc{font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 .why{grid-column:3/-1;display:flex;flex-wrap:wrap;gap:4px}
+.wcp{display:inline-flex;align-items:center;gap:4px;padding:3px 6px 3px 0;font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}.wcp b{color:var(--ink);font-weight:800}
 .star{width:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--line)}
 .star svg{width:20px;height:20px;fill:currentColor;vertical-align:middle}
 .star[aria-pressed=true]{color:var(--org);border-color:var(--org)}
@@ -230,6 +234,7 @@ img.mart{object-fit:cover}
 .cav{display:grid;justify-items:end;gap:6px}
 .cs{margin:0;white-space:nowrap}.cs small{font-size:13px;color:var(--mute);margin-right:4px}.cs b{font:400 28px/1 "Black Han Sans",sans-serif}
 .cmb.top .cs b{color:var(--org)}
+.cwc{margin:0;font-size:13px;color:var(--mute);white-space:nowrap}.cwc b{color:var(--ink);font-weight:800}
 .cap{min-height:40px;padding:0 14px}
 .cmb .why{grid-column:2/-1}
 .cbox .fine{margin:8px 0 0}
@@ -250,6 +255,11 @@ img.mart{object-fit:cover}
 .brow b{text-align:right;font-variant-numeric:tabular-nums}
 .brow small{grid-column:2/-1;color:var(--mute);font-size:13px}
 .brow.off{opacity:.55}
+.wcx{display:grid;gap:10px}
+.wch{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0}
+.wch b{font:400 34px/1 "Black Han Sans",sans-serif}.wch small{color:var(--mute);font-size:13px}
+.wcx .brow{grid-template-columns:72px minmax(0,1fr) 62px}
+.wcx .fine{margin:2px 0 0;font-size:13px}
 .panel h3{font-size:19px;margin:24px 0 10px}
 .plan{margin:0;padding-left:20px;display:grid;gap:8px}
 .plan li::marker{color:var(--org)}
@@ -392,6 +402,7 @@ dialog.mp{width:min(860px,calc(100vw - 24px))}
 .qr .why{display:flex;flex-wrap:wrap;gap:3px}
 .qr .why .chip{padding:1px 6px;font-size:11px}
 .qr .sc{color:var(--org);font:400 22px/1 "Black Han Sans",sans-serif}
+.qr .qn{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}.qr .qn small{font-size:11px;font-weight:700;color:var(--mute)}
 .qft{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .qft .btn{min-height:34px;padding:0 12px;font-size:13px}
 .qft .fine{width:100%;margin:0;font-size:11px}
